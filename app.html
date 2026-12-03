@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src https:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://data.geopf.fr https://recherche-entreprises.api.gouv.fr; frame-src https:">
 <title>Impulsion Prod</title>
 <!-- IMPULSION-APP-MOBILE-v2 : application complète (téléphone) -->
 <meta name="theme-color" content="#080d10"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Impulsion Prod"><link rel="apple-touch-icon" href="icon-192.png"><link rel="icon" href="icon-192.png">
@@ -339,6 +339,29 @@ button.lk-chip.free:hover{background:rgba(25,166,204,.15)}
   .toast-wrap,#toasts{left:10px!important;right:10px!important;bottom:calc(12px + env(safe-area-inset-bottom))!important}
 }
 
+/* ---- Devis, clients, statuts (v4.0) ---- */
+.st-tag{display:inline-flex;align-items:center;gap:5px}.st-tag i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.st-pick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.st-opt{cursor:pointer}.st-opt input{display:none}
+.st-opt span{display:flex;flex-direction:column;gap:2px;border:1.5px solid var(--line2);border-radius:10px;padding:8px 10px;color:var(--text);height:100%}
+.st-opt span i{width:12px;height:12px;border-radius:50%;background:var(--c);display:inline-block;margin-bottom:2px;box-shadow:0 0 0 2px rgba(255,255,255,.15)}
+.st-opt small{color:var(--muted);font-size:11px}
+.st-opt input:checked+span{border-color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);box-shadow:inset 0 0 0 1px var(--c)}
+.ac-box{position:fixed;z-index:1000;background:var(--panel2);border:1px solid var(--accent);border-radius:10px;box-shadow:var(--shadow);max-height:300px;overflow:auto}
+.ac-it{padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--line);font-size:13px}.ac-it:hover{background:rgba(25,166,204,.15)}.ac-it:last-child{border-bottom:none}
+.nt-list{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
+.nt-row{display:flex;gap:10px;align-items:flex-start;background:var(--panel2);border:1px solid var(--line2);border-radius:10px;padding:8px}
+.nt-row textarea{flex:1;min-height:44px}.nt-chk{display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:330px}
+.q-tbl td{padding:5px 6px}.q-tbl input,.q-tbl select{padding:4px 6px;font-size:12.5px}
+.q-cat td{background:rgba(25,166,204,.08);color:var(--accent-hi);font-weight:600;font-size:12px;padding:5px 12px}
+.q-note td{background:rgba(255,255,255,.02)}
+.q-fin td{padding:7px 10px}.q-fin input{padding:4px 6px}.q-tot td{border-top:2px solid var(--line2);background:var(--panel2)}
+.q-totals{margin-top:12px;display:flex;flex-direction:column;gap:4px;max-width:420px;margin-left:auto}
+.q-totals div{display:flex;justify-content:space-between;font-size:13px;padding:2px 6px}
+.q-totals .big{background:linear-gradient(135deg,#1aa8cf,#0b5c78);color:#fff;font-size:17px;border-radius:9px;padding:8px 12px;margin-top:4px}
+.pf-price{border-top:1px solid var(--line);padding-top:10px;margin-top:4px}
+@media (max-width:820px){.st-pick{grid-template-columns:repeat(2,minmax(0,1fr))}.nt-row{flex-direction:column}.nt-chk{max-width:none}}
+
 </style>
 </head>
 <body>
@@ -353,10 +376,13 @@ button.lk-chip.free:hover{background:rgba(25,166,204,.15)}
       <a data-nav="stock"><span class="ic">▤</span>Stock & dispo</a>
       <a data-nav="planning"><span class="ic">▭</span>Planning</a>
       <a data-nav="projects"><span class="ic">✦</span>Projets</a>
+      <a data-nav="quotes"><span class="ic">💶</span>Devis</a>
+      <a data-nav="clients"><span class="ic">📇</span>Clients</a>
       <a data-nav="team"><span class="ic">☺</span>Équipe</a>
       <a data-nav="vehicles"><span class="ic">⛟</span>Véhicules</a>
       <a data-nav="journal"><span class="ic">🕘</span>Historique</a>
       <a data-nav="accounts"><span class="ic">👤</span>Comptes & partage</a>
+      <a data-nav="company"><span class="ic">🏢</span>Société & tarifs</a>
       <a data-nav="settings"><span class="ic">⚙</span>Paramètres</a>
     </nav>
     <div class="side-foot"><div id="userChip"></div><div id="saveState" class="save-ok">● Sauvegardé</div><div id="dataPath" class="muted tiny"></div><div id="appVer" class="muted tiny" style="opacity:.6"></div></div>
@@ -418,7 +444,7 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '3.9.0';
+const APP_VERSION = '4.0.0';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -435,7 +461,8 @@ const CATEGORIES = {
   dalle: 'Dalle LED', processeur: 'Processeur / contrôleur', cable: 'Câble', energie: 'Distribution électrique',
   structure: 'Structure / accroche', autre: 'Autre'
 };
-const STATUSES = { devis: 'Devis / option', confirme: 'Confirmé', encours: 'En cours', termine: 'Terminé', annule: 'Annulé' };
+const STATUSES = { concept: 'Concept', option: 'Option', confirme: 'Confirmé', annule: 'Annulé' };
+const OLD_STATUS = { devis: 'option', encours: 'confirme', termine: 'confirme' }; // v4.0 : 4 statuts (concept / option / confirmé / annulé)
 /* Catégories de projet (p.cat) — « Vente » = projet de vente : aucun stock réservé, dalles hors catalogue possibles */
 const PROJECT_CATS = { seche: { l: 'Location sèche', ic: '📦', c: '#5b8cff' }, presta: { l: 'Presta', ic: '🎛️', c: '#19a6cc' }, longue: { l: 'Location longue durée', ic: '🗓️', c: '#b07cff' }, vente: { l: 'Vente', ic: '💼', c: '#ffb547' } };
 const catOf = (p) => (p && p.cat && PROJECT_CATS[p.cat] ? p.cat : p && p.sale ? 'vente' : '');
@@ -521,7 +548,7 @@ function demoDB() {
     fleet: [{ id: uid('flt'), vehicleId: v2.id, start: addDays(todayISO(), 6), end: addDays(todayISO(), 12), driverId: t3.id, note: '' }] });
   const s3 = newScreen(db, p1.id); s3.name = 'Mur scène'; s3.cols = 14; s3.rows = 7;
   db.projects.push({ id: uid('prj'), name: 'Convention Arras', client: 'Groupe Nord', venue: 'Arras', start: addDays(todayISO(), 9), end: addDays(todayISO(), 11),
-    status: 'devis', color: PROJECT_COLORS[1], notes: '', screens: [s3], extras: [], crew: [], fleet: [] });
+    status: 'option', color: PROJECT_COLORS[1], notes: '', screens: [s3], extras: [], crew: [], fleet: [] });
   return db;
 }
 
@@ -554,6 +581,8 @@ function migrate(db) {
   db.products = Array.isArray(db.products) ? db.products : [];
   db.projects = Array.isArray(db.projects) ? db.projects : [];
   db.techs = Array.isArray(db.techs) ? db.techs : [];
+  db.clients = Array.isArray(db.clients) ? db.clients : [];
+  db.projects.forEach((p) => { if (p && OLD_STATUS[p.status]) p.status = OLD_STATUS[p.status]; if (p && !STATUSES[p.status]) p.status = 'confirme'; });
   if (!db.settings.bookingNoOptV1) { // v1.8.3 : plus de choix « option » dans le booking direct
     db.settings.bookingNoOptV1 = true;
     ['msgDemande', 'msgRelance'].forEach((k) => { if (typeof db.settings[k] === 'string') db.settings[k] = db.settings[k].replace(/\n?🟦 OPTION – à confirmer/g, '').replace(/\(OUI \/ OPTION \/ NON\)/g, '(OUI / NON)'); });
@@ -1022,7 +1051,7 @@ function projectUsage(project) {
   project.extras.forEach((x) => add(x.productId, num(x.qty), false));
   return m;
 }
-const counts = (p) => !p.sale && p.status !== 'annule' && p.status !== 'termine' && (p.status !== 'devis' || Store.db.settings.reserveDevis);
+const counts = (p) => !p.sale && (p.status === 'confirme' || (p.status === 'option' && Store.db.settings.reserveDevis));
 const overlaps = (aS, aE, bS, bE) => aS && bS && aS <= (bE || bS) && bS <= (aE || aS);
 // Pic d'utilisation d'un produit sur une période (en excluant éventuellement un projet)
 function peakUsage(productId, start, end, excludeId) {
@@ -1639,7 +1668,7 @@ function crewSection(p) {
   const rows = [...p.crew].sort((a, b) => ST_RANK[b.status] - ST_RANK[a.status] || techName(getTech(a.techId)).localeCompare(techName(getTech(b.techId))));
   const cover = days.length ? `<div class="cover-strip">${days.map((d) => {
     const v = p.crew.filter((r) => r.status === 'valide' && r.dates.includes(d)).length; const o = p.crew.filter((r) => r.status === 'option' && r.dates.includes(d)).length;
-    const need = num(p.crewNeeded); const cls = !need ? '' : v >= need ? 'ok' : v + o >= need ? 'warn' : 'bad';
+    const need = dayNeed(p, d); const cls = !need ? '' : v >= need ? 'ok' : v + o >= need ? 'warn' : 'bad';
     return `<div class="cov ${cls}" title="${dayLabel(d)} : ${v} validé(s), ${o} option(s)${need ? ' / besoin ' + need : ''}"><span>${dayLabel(d).replace('.', '')}</span><b>${v}${need ? '/' + need : ''}</b>${o ? `<i>+${o} opt.</i>` : '<i>&nbsp;</i>'}</div>`;
   }).join('')}</div>` : '';
   return `<div class="row" style="justify-content:space-between;margin:26px 0 12px"><h2 style="margin:0">👷 Équipe technique</h2>
@@ -1938,7 +1967,7 @@ function vehicleForm(v) {
     ${f('payloadKg', 'Charge utile (kg)', 'number')}${f('volumeM3', 'Volume utile (m³)', 'number')}
     <label class="f">Permis requis<select data-vf="licence">${Object.entries(LICENCES).filter(([k]) => k).map(([k, l]) => `<option value="${k}" ${(v.licence || 'B') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="f" style="justify-content:flex-end"><span class="row" style="gap:8px"><input type="checkbox" data-vfc="active" ${v.active !== false ? 'checked' : ''}> Actif</span></label>
-    ${f('ctDate', 'Prochain contrôle technique', 'date')}${f('serviceDate', 'Prochain entretien', 'date')}${f('insuranceDate', 'Échéance assurance', 'date')}${f('lengthM', 'Longueur caisse (m)', 'number')}
+    ${f('ctDate', 'Prochain contrôle technique', 'date')}${f('serviceDate', 'Prochain entretien', 'date')}${f('insuranceDate', 'Échéance assurance', 'date')}${f('lengthM', 'Longueur caisse (m)', 'number')}${f('priceDay', 'Prix facturé / jour (€ HT)', 'number')}${f('costDay', 'Coût / jour 🔒 (carburant, location…)', 'number')}
     <label class="f span4">Notes (hayon, sangles, carte carburant…)<textarea data-vf="notes">${esc(v.notes || '')}</textarea></label></div>
   <div class="modal-actions">${v._new ? '' : '<button class="danger" data-act="deleteVehicle" style="margin-right:auto">Supprimer</button>'}<button data-act="closeModal">Annuler</button><button class="primary" data-act="saveVehicle">Enregistrer</button></div>`;
 }
@@ -5211,12 +5240,13 @@ const JOURNAL_TYPES = {
   products: { t: 'product', ic: '▦', one: 'la référence', label: (x) => [x.ref, x.name].filter(Boolean).join(' — ') },
   techs: { t: 'tech', ic: '☺', one: 'le technicien', label: (x) => [x.firstName, x.lastName].filter(Boolean).join(' ') },
   vehicles: { t: 'vehicle', ic: '⛟', one: 'le véhicule', label: (x) => [x.name, x.plate].filter(Boolean).join(' · ') },
-  users: { t: 'user', ic: '👤', one: 'le compte', label: (x) => x.name }
+  users: { t: 'user', ic: '👤', one: 'le compte', label: (x) => x.name },
+  clients: { t: 'client', ic: '📇', one: 'le client', label: (x) => x.company || x.contact }
 };
 const PART_NAMES = {
   name: 'nom', client: 'client', venue: 'lieu', start: 'dates', end: 'dates', out: 'dates', back: 'dates', status: 'statut', notes: 'notes', cat: 'catégorie',
   screens: 'écrans', crew: 'équipe', fleet: 'transport', extras: 'matériel', roadmap: 'feuille de route', scene: 'scène 3D', boards: 'boarding',
-  stock: 'stock', pwd: 'mot de passe', color: 'couleur', title: 'fonction', phone: 'téléphone', email: 'email', skills: 'compétences'
+  quote: 'devis', timings: 'timings', notesList: 'notes', clientId: 'client', venueAddr: 'lieu', hotelByClient: 'frais de vie', mealsByClient: 'frais de vie', priceDay: 'prix', priceSale: 'prix', costDay: 'coût', costBuy: 'coût', stock: 'stock', pwd: 'mot de passe', color: 'couleur', title: 'fonction', phone: 'téléphone', email: 'email', skills: 'compétences'
 };
 /* Champs techniques (automatismes) : jamais comptés comme une modification */
 const JOURNAL_IGNORE = new Set(['_mod', 'cal', 'calError', 'regHash', 'token', 'pubHash', 'pubError', 'updatedAt', 'espace', 'indispo']);
@@ -5576,7 +5606,7 @@ function pick3(bv, lv, rv, path) {
    Un poste resté sur d'anciennes données, une sauvegarde restaurée ou des données en ligne réinitialisées
    ne peuvent donc plus faire disparaître un élément : il est conservé et renvoyé.
    Tout élément retiré par la synchronisation part dans la corbeille de ce poste (Historique → Corbeille). */
-const SYNC_COLLS = ['projects', 'products', 'techs', 'vehicles', 'users'];
+const SYNC_COLLS = ['projects', 'products', 'techs', 'vehicles', 'users', 'clients'];
 const tombStamp = (e) => Date.parse((e && (e.revived || e.at)) || 0) || 0;
 function tombAdd(id, info) { const t = (Store.db.tomb = Store.db.tomb || {}); t[id] = Object.assign({ at: new Date().toISOString() }, info); }
 function tombRevive(id) { const t = (Store.db.tomb = Store.db.tomb || {}); if (t[id]) t[id].revived = new Date().toISOString(); }
@@ -5945,6 +5975,568 @@ setTimeout(() => {
 }, 15000);
 
 ;
+/* js/clients.js */
+/* =====================================================================
+   CARNET D'ADRESSES CLIENTS — infos légales pour devis et factures
+   db.clients = [{ id, kind: 'pro'|'part', company, contact, email, phone, address, zip, city, country,
+                   siren, siret, vat, legalForm, logo (dataURL), payDays, notes }]
+   Recherche automatique : adresses (Base Adresse Nationale / IGN) et entreprises (annuaire des entreprises).
+   ===================================================================== */
+const getClient = (id) => (Store.db.clients || []).find((c) => c.id === id);
+const clientName = (c) => (c ? c.company || c.contact || 'Client sans nom' : '');
+const clientOf = (p) => (p && p.clientId ? getClient(p.clientId) : null);
+const LEGAL_FORMS = { '1000': 'Entrepreneur individuel', '5498': 'EURL', '5499': 'SARL', '5710': 'SAS', '5720': 'SASU', '5599': 'SA', '5505': 'SA', '5510': 'SA', '6540': 'SCI', '9220': 'Association', '9210': 'Association', '7389': 'Établissement public', '7210': 'Commune', '5306': 'SNC', '5202': 'SNC', '5785': 'SELAS', '5485': 'SELARL' };
+/* Numéro de TVA intracommunautaire français calculé à partir du SIREN */
+function vatFromSiren(siren) { const s = String(siren || '').replace(/\D/g, ''); if (s.length !== 9) return ''; const k = (12 + 3 * (Number(s) % 97)) % 97; return 'FR' + String(k).padStart(2, '0') + s; }
+const clientAddr = (c) => [c.address, [c.zip, c.city].filter(Boolean).join(' '), c.country && c.country !== 'France' ? c.country : ''].filter(Boolean);
+
+/* ---------- Appels aux services publics (adresse / entreprises) ---------- */
+async function extJSON(url) {
+  try { const r = await fetch(url, { credentials: 'omit' }); if (r.ok) return await r.json(); } catch (e) { /* CORS ou réseau : on passe par le lanceur */ }
+  if (window.desktop && window.desktop.remoteGet) return JSON.parse(await window.desktop.remoteGet(url));
+  throw new Error('Service injoignable (connexion internet ?)');
+}
+async function searchAddress(q) {
+  if (String(q || '').trim().length < 4) return [];
+  const j = await extJSON('https://data.geopf.fr/geocodage/search?autocomplete=1&limit=6&q=' + encodeURIComponent(q));
+  return (j.features || []).map((f) => { const p = f.properties || {}; return { label: p.label || '', address: p.name || '', zip: p.postcode || '', city: p.city || '', ctx: p.context || '', lon: (f.geometry || {}).coordinates ? f.geometry.coordinates[0] : null, lat: (f.geometry || {}).coordinates ? f.geometry.coordinates[1] : null }; });
+}
+async function searchCompany(q) {
+  if (String(q || '').trim().length < 3) return [];
+  const j = await extJSON('https://recherche-entreprises.api.gouv.fr/search?per_page=8&q=' + encodeURIComponent(q));
+  return (j.results || []).map((r) => {
+    const s = r.siege || {}; const street = s.adresse ? String(s.adresse).replace(new RegExp('\\s*' + (s.code_postal || '#') + '.*$'), '') : [s.numero_voie, s.indice_repetition, s.type_voie, s.libelle_voie].filter(Boolean).join(' ');
+    return { company: r.nom_raison_sociale || r.nom_complet || '', label: r.nom_complet || r.nom_raison_sociale || '', siren: r.siren || '', siret: s.siret || '', address: street.trim(), zip: s.code_postal || '', city: s.libelle_commune || '', legalForm: LEGAL_FORMS[String(r.nature_juridique || '')] || '', naf: r.activite_principale || '', closed: r.etat_administratif === 'F' };
+  });
+}
+
+/* ---------- Champ avec suggestions (adresse ou entreprise) ----------
+   <input data-ac="addr|company" data-ac-fill="préfixe"> : au choix, remplit les champs data-<préfixe>="address|zip|city|…" du même formulaire */
+const acState = { timer: null, seq: 0, items: [] };
+function acClose() { const b = document.getElementById('acBox'); if (b) b.remove(); acState.items = []; }
+function acShow(input, items, render) {
+  acClose(); if (!items.length) return;
+  const r = input.getBoundingClientRect(); const box = document.createElement('div'); box.id = 'acBox'; box.className = 'ac-box';
+  box.style.cssText = `left:${r.left}px;top:${r.bottom + 2}px;width:${Math.max(r.width, 320)}px`;
+  box.innerHTML = items.map((it, i) => `<div class="ac-it" data-aci="${i}">${render(it)}</div>`).join('');
+  document.body.appendChild(box); acState.items = items; acState.input = input;
+}
+function acPick(i) {
+  const it = acState.items[i]; const input = acState.input; acClose(); if (!it || !input) return;
+  const scope = input.closest('.modal-card, .card, form, #main') || document; const pre = input.dataset.acFill;
+  const set = (k, v) => { scope.querySelectorAll(`[data-${pre}="${k}"]`).forEach((el) => { el.value = v == null ? '' : v; el.dispatchEvent(new Event('input', { bubbles: true })); }); };
+  if (input.dataset.ac === 'addr') { ['address', 'zip', 'city'].forEach((k) => set(k, it[k])); if (input.dataset[pre] !== 'address') input.value = it.label; }
+  else { ['company', 'siren', 'siret', 'address', 'zip', 'city', 'legalForm'].forEach((k) => set(k, it[k])); set('vat', vatFromSiren(it.siren)); set('country', 'France'); if (!input.dataset[pre]) input.value = ''; }
+  toast(input.dataset.ac === 'addr' ? 'Adresse remplie ✔' : `Infos légales de « ${it.company} » remplies ✔`);
+}
+document.addEventListener('input', (e) => {
+  const t = e.target; if (!t.dataset || !t.dataset.ac || !e.isTrusted) return;
+  clearTimeout(acState.timer); const q = t.value; const seq = ++acState.seq;
+  acState.timer = setTimeout(async () => {
+    try {
+      if (t.dataset.ac === 'addr') { const L = await searchAddress(q); if (seq === acState.seq) acShow(t, L, (a) => `<b>${esc(a.label)}</b><div class="tiny muted">${esc(a.ctx)}</div>`); }
+      else { const L = await searchCompany(q); if (seq === acState.seq) acShow(t, L, (c) => `<b>${esc(c.label)}</b>${c.closed ? ' <span class="tag bad">fermée</span>' : ''}<div class="tiny muted">SIREN ${esc(c.siren)} · ${esc(c.legalForm || '')} · ${esc([c.zip, c.city].join(' '))}</div>`); }
+    } catch (err) { if (seq === acState.seq) { acClose(); toast(err.message, 'warn'); } }
+  }, 280);
+});
+document.addEventListener('mousedown', (e) => { const it = e.target.closest('.ac-it'); if (it) { e.preventDefault(); acPick(+it.dataset.aci); return; } if (!e.target.closest('#acBox')) acClose(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') acClose(); });
+
+/* ---------- Vue « Clients » ---------- */
+function vClients() {
+  const q = (ui.clientSearch || '').toLowerCase(); const all = Store.db.clients || [];
+  const list = all.filter((c) => !q || [c.company, c.contact, c.city, c.siren, c.email].join(' ').toLowerCase().includes(q)).sort((a, b) => clientName(a).localeCompare(clientName(b)));
+  const nProj = (c) => Store.db.projects.filter((p) => p.clientId === c.id).length;
+  return `<div class="page-head"><div><h1>Clients</h1><div class="sub">${all.length} client(s) · carnet d'adresses avec les infos légales des devis et factures</div></div>
+    <div class="row"><input data-ui="clientSearch" placeholder="🔎 Rechercher…" value="${esc(ui.clientSearch || '')}" style="width:220px"><button class="primary" data-act="clientNew">＋ Nouveau client</button></div></div>
+  ${list.length ? `<div class="card flat"><table><tr><th></th><th>Client</th><th>Contact</th><th>Adresse</th><th>SIREN / TVA</th><th class="num">Projets</th></tr>
+    ${list.map((c) => `<tr class="click" data-act="clientEdit" data-id="${c.id}"><td style="width:46px">${c.logo ? `<img src="${c.logo}" style="width:38px;height:38px;object-fit:contain;background:#fff;border-radius:6px">` : `<span class="avatar" style="width:38px;height:38px;background:#1c2b35">${esc(clientName(c).slice(0, 1).toUpperCase())}</span>`}</td>
+      <td><b>${esc(clientName(c))}</b><div class="tiny muted">${c.kind === 'part' ? 'Particulier' : esc(c.legalForm || 'Professionnel')}</div></td>
+      <td class="small">${esc(c.contact || '')}<div class="tiny muted">${esc([c.email, c.phone].filter(Boolean).join(' · '))}</div></td>
+      <td class="small">${clientAddr(c).map(esc).join('<br>')}</td><td class="small">${esc(c.siren || '')}<div class="tiny muted">${esc(c.vat || '')}</div></td><td class="num">${nProj(c)}</td></tr>`).join('')}</table></div>`
+    : `<div class="card empty"><div class="e">📇</div>${all.length ? 'Aucun client ne correspond.' : 'Aucun client pour l\'instant. Créez-en un : tapez le nom de la société, les infos légales se remplissent toutes seules.'}</div>`}`;
+}
+function clientForm(c) {
+  const f = (k, l, cls = '', extra = '') => `<label class="f ${cls}">${l}<input data-cf="${k}" value="${esc(c[k] == null ? '' : c[k])}" ${extra}></label>`;
+  return `<h2>${c._new ? 'Nouveau client' : 'Fiche client'}</h2>
+  <div class="row" style="margin-bottom:12px"><div class="seg">${[['pro', '🏢 Professionnel'], ['part', '👤 Particulier']].map(([k, l]) => `<button class="${(c.kind || 'pro') === k ? 'on' : ''}" data-act="clientKind" data-v="${k}">${l}</button>`).join('')}</div></div>
+  ${(c.kind || 'pro') === 'pro' ? `<label class="f" style="margin-bottom:12px">🔎 Recherche automatique (nom de la société ou SIREN)<input data-ac="company" data-ac-fill="cf" placeholder="Ex. : Impulsion Groupe, Stade de France, 552 120 222…" autocomplete="off"></label>` : ''}
+  <div class="form">
+    ${f('company', (c.kind || 'pro') === 'pro' ? 'Raison sociale *' : 'Nom *', 'span2')}${f('contact', 'Nom du contact')}${f('legalForm', 'Forme juridique', '', 'list="legalForms"')}
+    <label class="f span2">Adresse (tapez le début : suggestions automatiques)<input data-cf="address" data-ac="addr" data-ac-fill="cf" value="${esc(c.address || '')}" autocomplete="off"></label>
+    ${f('zip', 'Code postal')}${f('city', 'Ville')}${f('country', 'Pays')}
+    ${f('email', 'Email (devis / factures)', '', 'type="email"')}${f('phone', 'Téléphone', '', 'type="tel"')}
+    ${(c.kind || 'pro') === 'pro' ? `${f('siren', 'SIREN')}${f('siret', 'SIRET')}${f('vat', 'N° TVA intracommunautaire')}` : ''}
+    <label class="f">Délai de paiement (jours)<input type="number" min="0" data-cf="payDays" value="${esc(c.payDays == null ? '' : c.payDays)}" placeholder="${(Store.db.settings.legal || {}).payDays || 30}"></label>
+    <div class="f span2"><span>Logo du client (affiché sur les devis)</span><div class="row">${c.logo ? `<img src="${c.logo}" style="height:48px;max-width:160px;object-fit:contain;background:#fff;border-radius:6px;padding:3px">` : '<span class="tiny muted">aucun</span>'}
+      <label class="btn sm" style="cursor:pointer">📁 Choisir…<input type="file" accept="image/*" data-clientlogo style="display:none"></label>${c.logo ? '<button class="sm ghost" data-act="clientLogoDel">✕</button>' : ''}</div></div>
+    <label class="f span4">Notes internes<textarea data-cf="notes">${esc(c.notes || '')}</textarea></label></div>
+  <datalist id="legalForms">${[...new Set(Object.values(LEGAL_FORMS))].map((v) => `<option value="${v}">`).join('')}</datalist>
+  <div class="modal-actions">${c._new ? '' : '<button class="danger" data-act="clientDel" style="margin-right:auto">Supprimer</button>'}<button data-act="closeModal">Annuler</button><button class="primary" data-act="clientSave">Enregistrer</button></div>`;
+}
+function readClientForm() { const c = ui.edit; document.querySelectorAll('#modal [data-cf]').forEach((el) => { c[el.dataset.cf] = el.value.trim(); }); if (c.siren) c.siren = c.siren.replace(/\s/g, ''); if (c.siret) c.siret = c.siret.replace(/\s/g, ''); if (!c.vat && c.siren && (c.country || 'France') === 'France') c.vat = vatFromSiren(c.siren); return c; }
+async function imgToDataURL(file, max = 360) {
+  const url = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(file); });
+  const im = new Image(); im.src = url; await im.decode();
+  const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)); const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+  c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return c.toDataURL('image/png');
+}
+const clientActions = {
+  clientNew(el) { ui.edit = { _new: true, id: uid('cli'), kind: 'pro', country: 'France', _back: el && el.dataset.back }; openModal(clientForm(ui.edit)); },
+  clientEdit(el) { const c = getClient(el.dataset.id); if (!c) return; ui.edit = deepClone(c); openModal(clientForm(ui.edit)); },
+  clientKind(el) { readClientForm(); ui.edit.kind = el.dataset.v; openModal(clientForm(ui.edit)); },
+  clientLogoDel() { readClientForm(); ui.edit.logo = ''; openModal(clientForm(ui.edit)); },
+  clientSave() {
+    const c = readClientForm(); if (!c.company && !c.contact) return toast('Indiquez au moins un nom', 'warn');
+    if (c.siren && !/^\d{9}$/.test(c.siren)) return toast('Le SIREN doit faire 9 chiffres', 'warn');
+    const back = c._back; const isNew = c._new; delete c._new; delete c._back; if (c.payDays === '') delete c.payDays; else if (c.payDays != null) c.payDays = num(c.payDays);
+    Store.db.clients = Store.db.clients || [];
+    if (isNew) Store.db.clients.push(c); else { const i = Store.db.clients.findIndex((x) => x.id === c.id); Store.db.clients[i] = c; Store.db.projects.forEach((p) => { if (p.clientId === c.id) p.client = clientName(c); }); }
+    Store.save(); closeModal(); toast('Client enregistré ✔');
+    if (back === 'project' && ui.projDraft) { ui.edit = ui.projDraft; ui.projDraft = null; ui.edit.clientId = c.id; ui.edit.client = clientName(c); openModal(projectForm(ui.edit)); return; }
+    render();
+  },
+  clientDel() {
+    const c = ui.edit; const n = Store.db.projects.filter((p) => p.clientId === c.id).length;
+    if (!confirm(`Supprimer le client « ${clientName(c)} » ?${n ? `\n${n} projet(s) gardent son nom mais perdent le lien vers sa fiche.` : ''}`)) return;
+    Store.db.clients = Store.db.clients.filter((x) => x.id !== c.id); Store.db.projects.forEach((p) => { if (p.clientId === c.id) delete p.clientId; });
+    Store.save(); closeModal(); render();
+  }
+};
+function clientsChange(t) {
+  if (t.dataset.clientlogo !== undefined && t.files && t.files[0]) { readClientForm(); imgToDataURL(t.files[0]).then((u) => { ui.edit.logo = u; openModal(clientForm(ui.edit)); }).catch(() => toast('Image illisible', 'bad')); return true; }
+  return false;
+}
+
+;
+/* js/devis.js */
+/* =====================================================================
+   DEVIS — société & mentions légales, tarifs, timings, notes, devis versionnés, aperçu financier
+   p.quote = { number, date, validUntil, title, intro, lines: [...], bucketDisc: { prod, tech, transport, extra },
+               cond: { mode: 'comptant'|'acompte'|'partiel', depositPct, parts: [{ label, pct }], payDays, method },
+               state: 'brouillon'|'envoye'|'accepte'|'refuse', sentAt, acceptedAt, acceptedVia, versions: [{ id, n, at, by, label, doc }] }
+   ligne = { id, b: 'prod'|'tech'|'transport'|'extra'|'note', cat, src (ligne générée depuis le projet), ref, label, desc,
+             qty, unit, pu (HT), coef, disc (%), vat ('20'|'10'|'5.5'|'auto'), cost (coût unitaire HT, interne) }
+   ===================================================================== */
+const STATUS_COLORS = { concept: '#3b82f6', option: '#ff9f1c', confirme: '#3ccf8e', annule: '#0b0f12' };
+const STATUS_HINT = { concept: 'Non envoyé au client', option: 'Envoyé au client, en attente de réponse', confirme: 'Validé par le client', annule: 'Annulé par le client' };
+const PHASES = { livraison: { l: 'Livraison', ic: '🚚' }, montage: { l: 'Montage', ic: '🔧' }, exploitation: { l: 'Exploitation', ic: '🎬' }, demontage: { l: 'Démontage', ic: '🔩' }, retour: { l: 'Retour', ic: '↩️' } };
+const BUCKETS = { prod: { l: 'Produits', ic: '📦' }, tech: { l: 'Humains', ic: '👷' }, transport: { l: 'Transports', ic: '🚚' }, extra: { l: 'Coûts supplémentaires', ic: '➕' } };
+const VATS = { '20': 'TVA 20 %', '10': 'TVA 10 %', '5.5': 'TVA 5,5 %', auto: 'Autoliquidation' };
+const vatRate = (v) => (v === 'auto' ? 0 : num(v) / 100);
+const QSTATE = { brouillon: { l: 'Brouillon', c: '#3b82f6' }, envoye: { l: 'Envoyé', c: '#ff9f1c' }, accepte: { l: 'Accepté', c: '#3ccf8e' }, refuse: { l: 'Refusé', c: '#ff5d6c' } };
+const PAY_MODES = { comptant: 'Paiement comptant', acompte: 'Acompte + solde', partiel: 'Paiements partiels (échéancier)' };
+const r2 = (v) => Math.round(num(v) * 100) / 100;
+const eur = (v) => fmt(r2(v), 2) + ' €';
+
+/* ---------- Réglages : société, tarifs, coefficients ---------- */
+function legal() {
+  const st = Store.db.settings; st.legal = Object.assign({ name: st.company || '', legalForm: 'SAS', capital: '', address: '', zip: '', city: '', country: 'France', siren: '', siret: '', rcs: '', vat: '', ape: '', phone: '', email: '', web: '', bank: '', iban: '', bic: '',
+    payDays: 30, quoteDays: 30, depositPct: 30, method: 'Virement bancaire', latePenalty: 'taux d\'intérêt appliqué par la BCE à son opération de refinancement la plus récente majoré de 10 points', autoText: 'Autoliquidation', vatOnDebits: false, cgv: '' }, st.legal || {});
+  return st.legal;
+}
+function techRates() {
+  const st = Store.db.settings; st.techRates = st.techRates || {};
+  (st.skills || []).forEach((s) => { if (!st.techRates[s]) st.techRates[s] = { price: /chef/i.test(s) ? 420 : /chauffeur/i.test(s) ? 300 : 350, cost: /chef/i.test(s) ? 300 : 230 }; });
+  return st.techRates;
+}
+const rateFor = (role) => techRates()[role] || techRates()['Technicien LED'] || { price: 350, cost: 230 };
+function coefs() { const st = Store.db.settings; if (!Array.isArray(st.coefs) || !st.coefs.length) st.coefs = [1, 1.5, 2, 2.5, 3, 3.5, 4]; return st.coefs; }
+function coefFor(days) { const C = coefs(); days = Math.max(1, Math.round(days || 1)); if (days <= C.length) return num(C[days - 1], 1); const step = C.length > 1 ? num(C[C.length - 1]) - num(C[C.length - 2]) : 0.5; return r2(num(C[C.length - 1]) + step * (days - C.length)); }
+function lifeRates() { const st = Store.db.settings; st.lifeRates = Object.assign({ hotel: 95, meals: 35 }, st.lifeRates || {}); return st.lifeRates; }
+
+/* ---------- Notes (devis / interne / facture), frais de vie, timings ---------- */
+function ensureBiz(p) {
+  if (!Array.isArray(p.notesList)) { p.notesList = p.notes ? [{ id: uid('nt'), text: p.notes, quote: false, internal: true, invoice: false }] : []; }
+  if (!Array.isArray(p.timings)) p.timings = [];
+  return p;
+}
+const notesFor = (p, k) => ensureBiz(p).notesList.filter((n) => n[k] && (n.text || '').trim());
+function notesEditorHTML(list, scope) {
+  return `<div class="nt-list">${list.map((n, i) => `<div class="nt-row"><textarea data-nt="${i}" data-nk="text" data-ns="${scope}" placeholder="Votre note…" rows="2">${esc(n.text || '')}</textarea>
+    <div class="nt-chk">${[['quote', '📝 Devis'], ['internal', '🔒 Interne'], ['invoice', '🧾 Facture']].map(([k, l]) => `<label class="chip-check"><input type="checkbox" data-nt="${i}" data-nk="${k}" data-ns="${scope}" ${n[k] ? 'checked' : ''}>${l}</label>`).join('')}<button class="sm ghost danger" data-act="noteDel" data-i="${i}" data-ns="${scope}" title="Supprimer">✕</button></div></div>`).join('')}</div>
+    <button class="sm" data-act="noteAdd" data-ns="${scope}">＋ Ajouter une note</button>`;
+}
+const noteTarget = (scope) => (scope === 'modal' ? ui.edit : curProject());
+/* Besoin en techniciens par jour : effectif de la phase la plus chargée du jour (sinon « Besoin / jour » de l'équipe) */
+function dayNeed(p, d) { const T = (p.timings || []).filter((t) => t.date === d); return T.length ? Math.max(...T.map((t) => num(t.techs))) : (p.timings || []).length ? 0 : num(p.crewNeeded); }
+function timingDays(p) { return [...new Set([...(p.timings || []).map((t) => t.date).filter(Boolean), ...rangeDays(p.start, p.end || p.start)])].sort(); }
+function timingsHTML(p) {
+  ensureBiz(p); const T = [...p.timings].sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.from || '').localeCompare(b.from || ''));
+  const days = timingDays(p);
+  const strip = days.length && T.length ? `<div class="cover-strip" style="margin-top:10px">${days.map((d) => { const need = dayNeed(p, d); const v = p.crew.filter((r) => r.status === 'valide' && r.dates.includes(d)).length; const o = p.crew.filter((r) => r.status === 'option' && r.dates.includes(d)).length;
+    const cls = !need ? '' : v >= need ? 'ok' : v + o >= need ? 'warn' : 'bad'; const ph = p.timings.filter((t) => t.date === d).map((t) => (PHASES[t.phase] || {}).ic || '').join('');
+    return `<div class="cov ${cls}" title="${dayLabel(d)} : besoin ${need} · ${v} validé(s), ${o} option(s)"><span>${dayLabel(d).replace('.', '')}</span><b>${v}/${need}</b><i>${ph || '&nbsp;'}</i></div>`; }).join('')}</div>
+    <div class="tiny muted" style="margin-top:4px">Besoin du jour = effectif de la phase la plus chargée · chiffre = techniciens validés / besoin · vert : complet, orange : complet avec les options, rouge : il manque du monde.</div>` : '';
+  return `<div class="row" style="justify-content:space-between;margin:26px 0 12px"><h2 style="margin:0">🕐 Timings</h2><div class="row">${T.length ? `<button class="sm" data-act="timingsToRoadmap" title="Copier dans le planning de la feuille de route">→ Feuille de route</button>` : `<button class="sm" data-act="timingsAuto">✨ Proposer d'après les dates</button>`}<button class="sm primary" data-act="timingAdd">＋ Étape</button></div></div>
+  <div class="card flat">${T.length ? `<table><tr><th>Étape</th><th>Date</th><th>Début</th><th>Fin</th><th class="num">Techniciens</th><th>Note</th><th></th></tr>
+    ${T.map((t) => `<tr><td><select data-tm="${t.id}" data-k="phase">${Object.entries(PHASES).map(([k, v]) => `<option value="${k}" ${t.phase === k ? 'selected' : ''}>${v.ic} ${v.l}</option>`).join('')}</select></td>
+      <td><input type="date" data-tm="${t.id}" data-k="date" value="${t.date || ''}"></td><td><input type="time" data-tm="${t.id}" data-k="from" value="${t.from || ''}" style="width:115px"></td><td><input type="time" data-tm="${t.id}" data-k="to" value="${t.to || ''}" style="width:115px"></td>
+      <td class="num"><input type="number" min="0" data-tm="${t.id}" data-k="techs" value="${num(t.techs)}" style="width:70px"></td><td><input data-tm="${t.id}" data-k="note" value="${esc(t.note || '')}" placeholder="—" style="width:180px"></td>
+      <td class="num"><button class="sm ghost danger" data-act="timingDel" data-id="${t.id}">✕</button></td></tr>`).join('')}</table>` : `<div class="empty" style="padding:20px">Livraison, montage, exploitation, démontage, retour : indiquez les horaires et le nombre de techniciens par étape pour connaître le besoin par jour.</div>`}
+  ${strip ? `<div style="padding:4px 14px 12px">${strip}</div>` : ''}</div>`;
+}
+
+/* ---------- Devis : calculs ---------- */
+function ensureQuote(p) {
+  if (!p.quote) {
+    const L = legal(); const y = new Date().getFullYear(); const st = Store.db.settings; st.quoteSeq = st.quoteSeq || {}; st.quoteSeq[y] = (st.quoteSeq[y] || 0) + 1;
+    const c = clientOf(p);
+    p.quote = { number: `D${y}-${String(st.quoteSeq[y]).padStart(4, '0')}`, date: todayISO(), validUntil: addDays(todayISO(), num(L.quoteDays, 30)), title: p.name, intro: '', lines: [], bucketDisc: { prod: 0, tech: 0, transport: 0, extra: 0 },
+      cond: { mode: 'acompte', depositPct: num(L.depositPct, 30), parts: [{ label: 'À la commande', pct: 30 }, { label: 'À la livraison', pct: 40 }, { label: 'À la fin de la prestation', pct: 30 }], payDays: c && c.payDays != null ? c.payDays : num(L.payDays, 30), method: L.method }, state: 'brouillon', versions: [] };
+    quoteSync(p, true);
+  }
+  const q = p.quote; q.bucketDisc = Object.assign({ prod: 0, tech: 0, transport: 0, extra: 0 }, q.bucketDisc || {}); q.versions = q.versions || []; q.lines = q.lines || [];
+  return q;
+}
+const lineHT = (l) => (l.b === 'note' ? 0 : r2(num(l.qty) * num(l.pu) * num(l.coef, 1) * (1 - num(l.disc) / 100)));
+const lineCost = (l) => (l.b === 'note' ? 0 : r2(num(l.qty) * num(l.cost)));
+function quoteTotals(q) {
+  const B = {}; Object.keys(BUCKETS).forEach((k) => { B[k] = { brut: 0, disc: num(q.bucketDisc[k]), net: 0, cost: 0, margin: 0 }; });
+  const vat = {}; let auto = false;
+  q.lines.forEach((l) => { if (l.b === 'note' || !B[l.b]) return; const b = B[l.b]; const h = lineHT(l); b.brut += h; b.cost += lineCost(l); const net = h * (1 - b.disc / 100); if (l.vat === 'auto') auto = true; vat[l.vat || '20'] = (vat[l.vat || '20'] || 0) + net; });
+  let ht = 0, cost = 0; Object.values(B).forEach((b) => { b.brut = r2(b.brut); b.net = r2(b.brut * (1 - b.disc / 100)); b.margin = r2(b.net - b.cost); ht += b.net; cost += b.cost; });
+  const vats = Object.entries(vat).filter(([, base]) => base).map(([k, base]) => ({ k, base: r2(base), tva: r2(base * vatRate(k)) }));
+  const tva = r2(vats.reduce((a, v) => a + v.tva, 0)); ht = r2(ht);
+  return { B, ht, cost: r2(cost), margin: r2(ht - cost), pct: ht ? (ht - cost) / ht * 100 : 0, vats, tva, ttc: r2(ht + tva), auto };
+}
+/* Nature des opérations (mention obligatoire) : livraison de biens / prestations de services / les deux */
+function quoteNature(p, q) {
+  const goods = q.lines.some((l) => l.b === 'prod' && (catOf(p) === 'vente' || l.sale)); const serv = q.lines.some((l) => l.b !== 'note' && !(l.b === 'prod' && (catOf(p) === 'vente' || l.sale)));
+  return goods && serv ? 'Livraisons de biens et prestations de services' : goods ? 'Livraison de biens' : 'Prestations de services';
+}
+
+/* ---------- Génération / mise à jour depuis le projet ---------- */
+function projectPersonDays(p) {
+  const by = {};
+  p.crew.filter((r) => r.status !== 'indispo' && !r.released).forEach((r) => { const k = r.role || 'Technicien LED'; by[k] = by[k] || { n: 0, days: 0 }; by[k].n++; by[k].days += r.dates.length; });
+  if (!Object.keys(by).length && (p.timings || []).length) { const d = timingDays(p).reduce((a, day) => a + dayNeed(p, day), 0); if (d) by['Technicien LED'] = { n: Math.max(...timingDays(p).map((x) => dayNeed(p, x))), days: d }; }
+  return by;
+}
+function autoLines(p) {
+  const out = []; const days = Math.max(1, rangeDays(p.start, p.end || p.start).length); const sale = catOf(p) === 'vente'; const L = [];
+  projectUsage(p).forEach((u, pid) => { const x = getProduct(pid); if (!x) return;
+    L.push({ src: 'prod:' + pid, b: 'prod', cat: x.category || 'autre', productId: pid, ref: x.ref || '', label: x.name || '', qty: u.qty, unit: 'u', pu: num(sale ? x.priceSale : x.priceDay), coef: sale ? 1 : coefFor(days), cost: sale ? num(x.costBuy) : r2(num(x.costDay) * days), sale }); });
+  const pd = projectPersonDays(p); let persons = 0, pdays = 0;
+  Object.entries(pd).forEach(([role, v]) => { const R = rateFor(role); persons += v.n; pdays += v.days; L.push({ src: 'tech:' + role, b: 'tech', techType: role, ref: '', label: `${role} (${v.n} pers.)`, qty: v.days, unit: 'j', pu: num(R.price), coef: 1, cost: num(R.cost) }); });
+  p.fleet.forEach((f) => { const v = getVehicle(f.vehicleId); if (!v) return; const n = Math.max(1, rangeDays(f.start, f.end || f.start).length);
+    L.push({ src: 'veh:' + f.id, b: 'transport', ref: v.plate || '', label: `Transport — ${v.name}`, qty: n, unit: 'j', pu: num(v.priceDay), coef: 1, cost: num(v.costDay) }); });
+  const LR = lifeRates();
+  if (pdays && !p.hotelByClient) L.push({ src: 'hotel', b: 'extra', ref: '', label: 'Hébergement de l\'équipe (nuitées)', qty: Math.max(0, pdays - persons), unit: 'nuit', pu: num(LR.hotel), coef: 1, cost: num(LR.hotel) });
+  if (pdays && !p.mealsByClient) L.push({ src: 'meals', b: 'extra', ref: '', label: 'Frais de vie de l\'équipe (repas)', qty: pdays, unit: 'j', pu: num(LR.meals), coef: 1, cost: num(LR.meals) });
+  L.forEach((l) => out.push(Object.assign({ disc: 0, vat: '20', desc: '' }, l)));
+  return out;
+}
+/* Ajoute les nouvelles lignes, met à jour les quantités, retire ce qui n'existe plus ; prix, coef et remises modifiés à la main sont gardés */
+function quoteSync(p, fresh) {
+  const q = p.quote; const A = autoLines(p); const bySrc = new Map(A.map((l) => [l.src, l])); let add = 0, upd = 0, del = 0;
+  const auto = q.defaultVat; // TVA choisie pour tout le devis (autoliquidation…)
+  q.lines = q.lines.filter((l) => { if (!l.src) return true; const a = bySrc.get(l.src); if (!a || !num(a.qty)) { del++; return false; } if (num(l.qty) !== num(a.qty) || l.label !== a.label) { l.qty = a.qty; l.label = a.label; upd++; } if (l.b === 'prod' && !l.coefSet && num(l.coef) !== num(a.coef)) { l.coef = a.coef; upd++; } bySrc.delete(l.src); return true; });
+  bySrc.forEach((a) => { if (!num(a.qty)) return; const l = Object.assign({ id: uid('ql') }, a); if (auto) l.vat = auto; const i = q.lines.map((x) => x.b).lastIndexOf(a.b); q.lines.splice(i < 0 ? q.lines.length : i + 1, 0, l); add++; });
+  // lignes produits rangées par catégorie
+  const order = Object.keys(CATEGORIES); const prod = q.lines.filter((l) => l.b === 'prod').sort((a, b) => order.indexOf(a.cat) - order.indexOf(b.cat)); let k = 0; q.lines = q.lines.map((l) => (l.b === 'prod' ? prod[k++] : l));
+  if (!fresh) toast(add || upd || del ? `Devis mis à jour depuis le projet : ${add} ajout(s), ${upd} modification(s), ${del} retrait(s)` : 'Le devis est déjà à jour avec le projet ✔');
+}
+function quoteSnapshot(p, label) {
+  const q = ensureQuote(p); const doc = deepClone(q); delete doc.versions; const u = curUser();
+  q.versions.unshift({ id: uid('qv'), n: (q.versions[0] ? q.versions[0].n : 0) + 1, at: new Date().toISOString(), by: u ? u.name : '', label: label || '', doc, ht: quoteTotals(q).ht });
+  if (q.versions.length > 40) q.versions.length = 40;
+}
+
+/* ---------- Bloc « Devis & finances » de la fiche projet ---------- */
+function projectBizHTML(p) {
+  ensureBiz(p); const q = p.quote; const T = q ? quoteTotals(q) : null; const c = clientOf(p);
+  const nb = (k) => notesFor(p, k).length;
+  return `<div class="grid g2" style="margin-top:18px">
+    <div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">💶 Devis</h3>${q ? `<span class="tag" style="background:${QSTATE[q.state].c}22;color:${QSTATE[q.state].c};border-color:${QSTATE[q.state].c}66">${QSTATE[q.state].l}</span>` : ''}</div>
+      ${q ? `<div class="big-stats" style="margin:12px 0"><div><span>Total HT</span><b>${eur(T.ht)}</b></div><div><span>Total TTC</span><b>${eur(T.ttc)}</b></div><div><span>Marge</span><b style="color:${T.margin >= 0 ? 'var(--ok)' : 'var(--bad)'}">${eur(T.margin)}</b></div></div>
+        <div class="small muted">${esc(q.number)} · ${q.versions.length} version(s) enregistrée(s)${c ? ' · ' + esc(clientName(c)) : ''}</div>
+        <div class="row" style="margin-top:10px"><button class="primary" data-act="openQuote">📝 Ouvrir le devis</button><button data-act="quotePdf">⇩ PDF</button></div>`
+        : `<div class="small muted" style="margin:10px 0">Le devis est créé à partir du projet : matériel, techniciens, transports et frais de vie ; vous ajustez ensuite prix, coefficients et remises.</div><button class="primary" data-act="openQuote">＋ Créer le devis</button>`}</div>
+    <div class="card"><h3>🧾 Client & lieu</h3>
+      ${c ? `<div class="row" style="gap:12px;align-items:flex-start">${c.logo ? `<img src="${c.logo}" style="height:42px;max-width:120px;object-fit:contain;background:#fff;border-radius:6px;padding:3px">` : ''}<div><b>${esc(clientName(c))}</b><div class="small muted">${clientAddr(c).map(esc).join(', ')}</div>${c.siren ? `<div class="tiny muted">SIREN ${esc(c.siren)}${c.vat ? ' · TVA ' + esc(c.vat) : ''}</div>` : ''}</div><button class="sm ghost" data-act="clientEdit" data-id="${c.id}">✎</button></div>`
+        : `<div class="small muted">${p.client ? `« ${esc(p.client)} » n'est pas lié au carnet d'adresses.` : 'Aucun client.'} <a data-act="editProjectInfo">Choisir dans le carnet →</a></div>`}
+      ${p.venueAddr && p.venueAddr.address ? `<div class="small" style="margin-top:8px">📍 Lieu de prestation : ${esc([p.venueAddr.address, p.venueAddr.zip, p.venueAddr.city].filter(Boolean).join(', '))}</div>` : ''}
+      <div class="row" style="margin-top:10px;gap:14px"><label class="row small" style="gap:6px"><input type="checkbox" data-pchk="hotelByClient" ${p.hotelByClient ? 'checked' : ''}>🏨 Hôtel pris en charge par le client</label><label class="row small" style="gap:6px"><input type="checkbox" data-pchk="mealsByClient" ${p.mealsByClient ? 'checked' : ''}>🍽️ Frais de vie (repas) pris en charge par le client</label></div></div>
+  </div>
+  ${timingsHTML(p)}
+  <div class="row" style="justify-content:space-between;margin:26px 0 12px"><h2 style="margin:0">📝 Notes</h2><span class="tiny muted">${nb('quote')} sur le devis · ${nb('internal')} interne(s) · ${nb('invoice')} sur la facture</span></div>
+  <div class="card">${notesEditorHTML(p.notesList, 'project')}</div>`;
+}
+
+/* ---------- Page du devis ---------- */
+function vQuote() {
+  const p = curProject(); if (!p) return vProjects(); ensureBiz(p); const q = ensureQuote(p); const T = quoteTotals(q); const c = clientOf(p); const showCost = ui.qCost !== false;
+  const usedCats = [...new Set(q.lines.filter((l) => l.b === 'prod').map((l) => l.cat))];
+  const inp = (l, k, w, type = 'number', step = 'any') => `<input type="${type}" ${type === 'number' ? `step="${step}"` : ''} data-ql="${l.id}" data-k="${k}" value="${esc(l[k] == null ? '' : l[k])}" style="width:${w}px">`;
+  const row = (l) => l.b === 'note' ? `<tr class="q-note"><td colspan="${showCost ? 11 : 9}"><input data-ql="${l.id}" data-k="label" value="${esc(l.label)}" placeholder="Texte (titre, commentaire…)" style="width:100%;font-style:italic"></td><td class="num"><button class="sm ghost danger" data-act="qLineDel" data-id="${l.id}">✕</button></td></tr>`
+    : `<tr${l.src ? ' title="Ligne liée au projet : la quantité suit le projet"' : ''}><td>${inp(l, 'ref', 90, 'text')}</td><td><input data-ql="${l.id}" data-k="label" value="${esc(l.label)}" style="width:100%;min-width:200px">${l.b === 'tech' ? `<select data-ql="${l.id}" data-k="techType" style="margin-top:3px;font-size:11px">${Object.keys(techRates()).map((k) => `<option ${l.techType === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select>` : ''}${l.src ? ' <span class="tiny muted" title="Liée au projet">🔗</span>' : ''}</td>
+      <td class="num">${inp(l, 'qty', 64)}<div class="tiny muted">${esc(l.unit || '')}</div></td><td class="num">${inp(l, 'pu', 84)}</td><td class="num">${inp(l, 'coef', 58)}</td><td class="num">${inp(l, 'disc', 54)}</td>
+      <td><select data-ql="${l.id}" data-k="vat">${Object.entries(VATS).map(([k, v]) => `<option value="${k}" ${(l.vat || '20') === k ? 'selected' : ''}>${k === 'auto' ? 'Autoliq.' : v.replace('TVA ', '')}</option>`).join('')}</select></td>
+      <td class="num"><b>${eur(lineHT(l))}</b></td>${showCost ? `<td class="num">${inp(l, 'cost', 80)}</td><td class="num small" style="color:${lineHT(l) - lineCost(l) >= 0 ? 'var(--ok)' : 'var(--bad)'}">${eur(lineHT(l) - lineCost(l))}</td>` : ''}
+      <td class="num" style="white-space:nowrap"><button class="sm ghost" data-act="qLineUp" data-id="${l.id}" title="Monter">↑</button><button class="sm ghost danger" data-act="qLineDel" data-id="${l.id}" title="Supprimer">✕</button></td></tr>`;
+  const head = `<tr><th>Réf.</th><th>Désignation</th><th class="num">Qté</th><th class="num">PU HT €</th><th class="num" title="Coefficient (durée de location)">Coef</th><th class="num">Remise %</th><th>TVA</th><th class="num">Total HT</th>${showCost ? '<th class="num" title="Coût unitaire HT (interne, jamais imprimé)">Coût u. 🔒</th><th class="num">Marge 🔒</th>' : ''}<th></th></tr>`;
+  const section = (b) => {
+    const lines = q.lines.filter((l) => l.b === b); const notes = q.lines.filter((l) => l.b === 'note' && l.after === b);
+    let body = '';
+    if (b === 'prod') { const cats = [...new Set(lines.map((l) => l.cat))]; cats.forEach((ck) => { body += `<tr class="q-cat"><td colspan="${showCost ? 12 : 10}">${esc(CATEGORIES[ck] || 'Autre')}</td></tr>` + lines.filter((l) => l.cat === ck).map(row).join(''); }); }
+    else body = lines.map(row).join('');
+    body += notes.map(row).join('');
+    const BT = T.B[b];
+    const adders = { prod: `<select data-qadd="prod" style="max-width:320px"><option value="">＋ Produit du catalogue…</option>${Store.db.products.map((x) => `<option value="${x.id}">${esc(CATEGORIES[x.category] || '')} — ${esc(x.ref)} ${esc(x.name)}</option>`).join('')}</select><button class="sm" data-act="qLineAdd" data-b="prod">＋ Ligne libre</button>`,
+      tech: `<select data-qadd="tech"><option value="">＋ Type de technicien…</option>${Object.keys(techRates()).map((k) => `<option>${esc(k)}</option>`).join('')}</select>`,
+      transport: `<button class="sm" data-act="qLineAdd" data-b="transport">＋ Transport</button>`, extra: `<button class="sm" data-act="qLineAdd" data-b="extra">＋ Coût supplémentaire</button>` }[b];
+    return `<div class="card flat" style="margin-bottom:14px"><div class="row" style="justify-content:space-between;padding:12px 14px 6px"><h3 style="margin:0">${BUCKETS[b].ic} ${BUCKETS[b].l}</h3><span class="small">Sous-total : <b>${eur(BT.brut)}</b>${BT.disc ? ` · remise ${fmt(BT.disc, 1)} % → <b>${eur(BT.net)}</b>` : ''}</span></div>
+      ${body ? `<table class="q-tbl">${head}${body}</table>` : '<div class="small muted" style="padding:4px 14px 10px">Aucune ligne.</div>'}
+      <div class="row" style="padding:10px 14px">${adders}<button class="sm ghost" data-act="qNoteAdd" data-b="${b}">＋ Texte</button></div></div>`;
+  };
+  const scopes = [['allprod', 'Tous les produits'], ...usedCats.map((k) => ['cat:' + k, '— ' + (CATEGORIES[k] || k)]), ['tech', 'Humains'], ['transport', 'Transports'], ['extra', 'Coûts supplémentaires'], ['all', 'Tout le devis']];
+  const st = QSTATE[q.state] || QSTATE.brouillon; const cd = q.cond || {};
+  const partsSum = (cd.parts || []).reduce((a, x) => a + num(x.pct), 0);
+  return `<div class="crumbs"><a data-nav-go="projects">Projets</a> › <a data-act="openProject" data-id="${p.id}">${esc(p.name)}</a> › Devis</div>
+  <div class="page-head"><div><h1>📝 Devis ${esc(q.number)} <span class="tag" style="background:${st.c}22;color:${st.c};border-color:${st.c}66;vertical-align:middle">${st.l}</span></h1>
+    <div class="sub">${esc(p.name)} · ${c ? esc(clientName(c)) : '<span style="color:var(--warn)">aucun client du carnet</span>'} · 📅 ${fmtDate(p.start)} → ${fmtDate(p.end)} · ${statusTag(p)}</div></div>
+    <div class="row"><button data-act="qSync" title="Ajoute le nouveau matériel, les techniciens, véhicules… et met à jour les quantités (vos prix et remises sont gardés)">🔄 Mettre à jour depuis le projet</button><button data-act="qSaveVersion">💾 Enregistrer une version</button><button data-act="qVersions">🕘 Versions (${q.versions.length})</button><button class="primary" data-act="quotePdf">⇩ PDF</button></div></div>
+  <div class="row" style="margin:-8px 0 16px;gap:8px">${q.state === 'brouillon' || q.state === 'refuse' ? '<button data-act="qState" data-v="envoye">📤 Marquer comme envoyé au client</button>' : ''}${q.state !== 'accepte' ? '<button class="ok-btn" data-act="qState" data-v="accepte">✅ Accepté par le client</button>' : ''}${q.state === 'envoye' ? '<button data-act="qState" data-v="refuse">✕ Refusé</button>' : ''}${q.state !== 'brouillon' ? '<button class="ghost" data-act="qState" data-v="brouillon">↩ Repasser en brouillon</button>' : ''}
+    ${q.sentAt ? `<span class="tiny muted">Envoyé le ${new Date(q.sentAt).toLocaleDateString('fr-FR')}</span>` : ''}${q.acceptedAt ? `<span class="tiny muted">· Accepté le ${new Date(q.acceptedAt).toLocaleDateString('fr-FR')}${q.acceptedVia ? ' (' + esc(q.acceptedVia) + ')' : ''}</span>` : ''}</div>
+  ${legal().siren ? '' : `<div class="alert">⚠ Renseignez une fois les informations légales de la société (SIREN, adresse, TVA, RCS…) : elles sont obligatoires sur les devis et factures. <a data-nav-go="company">Société & tarifs →</a></div>`}
+  <div class="grid g2" style="margin-bottom:14px"><div class="card"><div class="form" style="grid-template-columns:1fr 1fr">
+      <label class="f span2">Client<select data-qf="clientId"><option value="">— Choisir dans le carnet —</option>${(Store.db.clients || []).slice().sort((a, b) => clientName(a).localeCompare(clientName(b))).map((x) => `<option value="${x.id}" ${p.clientId === x.id ? 'selected' : ''}>${esc(clientName(x))}</option>`).join('')}</select></label>
+      <label class="f span2">Objet du devis<input data-qf="title" value="${esc(q.title || '')}"></label>
+      <label class="f">Date du devis<input type="date" data-qf="date" value="${q.date || ''}"></label><label class="f">Valable jusqu'au<input type="date" data-qf="validUntil" value="${q.validUntil || ''}"></label>
+      <label class="f span2">Introduction (facultatif)<textarea data-qf="intro" rows="2">${esc(q.intro || '')}</textarea></label></div></div>
+    <div class="card"><h3>Modifier en une fois</h3><div class="row"><select id="qbScope">${scopes.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>
+      <select id="qbField"><option value="coef">Coefficient</option><option value="disc">Remise %</option><option value="vat">TVA</option></select><input id="qbVal" style="width:90px" placeholder="valeur"><button data-act="qBulk">Appliquer</button></div>
+      <div class="tiny muted" style="margin-top:6px">TVA : tapez 20, 10, 5.5 ou « auto » pour l'autoliquidation.</div>
+      <div class="row" style="margin-top:12px"><label class="row small" style="gap:6px"><input type="checkbox" data-qcost ${showCost ? 'checked' : ''}>Afficher les coûts et marges 🔒 (jamais imprimés)</label></div>
+      <div class="tiny muted" style="margin-top:8px">Coefficients de location par durée : ${coefs().map((v, i) => `${i + 1} j = ${fmt(v, 2)}`).join(' · ')} — <a data-nav-go="company">modifier</a></div></div></div>
+  ${Object.keys(BUCKETS).map(section).join('')}
+  <div class="grid g2"><div class="card"><h3>📊 Aperçu financier</h3><table class="q-fin"><tr><th>Catégorie</th><th class="num">Total HT</th><th class="num">Remise %</th><th class="num">Net HT</th><th class="num">Coût</th><th class="num">Marge</th><th class="num">%</th></tr>
+      ${Object.entries(BUCKETS).map(([k, v]) => { const b = T.B[k]; return `<tr><td>${v.ic} ${v.l}</td><td class="num">${eur(b.brut)}</td><td class="num"><input type="number" step="any" min="0" max="100" data-qbd="${k}" value="${b.disc || ''}" placeholder="0" style="width:62px"></td><td class="num"><b>${eur(b.net)}</b></td><td class="num">${eur(b.cost)}</td><td class="num" style="color:${b.margin >= 0 ? 'var(--ok)' : 'var(--bad)'}">${eur(b.margin)}</td><td class="num small">${b.net ? fmt(b.margin / b.net * 100, 1) + ' %' : '—'}</td></tr>`; }).join('')}
+      <tr class="q-tot"><td>Total</td><td></td><td></td><td class="num"><b>${eur(T.ht)}</b></td><td class="num">${eur(T.cost)}</td><td class="num" style="color:${T.margin >= 0 ? 'var(--ok)' : 'var(--bad)'}"><b>${eur(T.margin)}</b></td><td class="num"><b>${T.ht ? fmt(T.pct, 1) + ' %' : '—'}</b></td></tr></table>
+      <div class="q-totals">${T.vats.map((v) => `<div><span>${v.k === 'auto' ? 'Autoliquidation (base ' + eur(v.base) + ')' : `TVA ${String(v.k).replace('.', ',')} % sur ${eur(v.base)}`}</span><b>${eur(v.tva)}</b></div>`).join('')}<div class="big"><span>Total TTC</span><b>${eur(T.ttc)}</b></div></div></div>
+    <div class="card"><h3>💳 Conditions de facturation</h3>
+      <div class="seg" style="margin-bottom:10px">${Object.entries(PAY_MODES).map(([k, v]) => `<button class="${cd.mode === k ? 'on' : ''}" data-act="qMode" data-v="${k}">${v}</button>`).join('')}</div>
+      ${cd.mode === 'acompte' ? `<div class="row small">Acompte de <input type="number" min="0" max="100" data-qc="depositPct" value="${num(cd.depositPct)}" style="width:70px"> % à la commande, soit <b>${eur(T.ttc * num(cd.depositPct) / 100)}</b> TTC · solde ${eur(T.ttc * (1 - num(cd.depositPct) / 100))} à réception de facture.</div>` : ''}
+      ${cd.mode === 'partiel' ? `<table>${(cd.parts || []).map((x, i) => `<tr><td><input data-qpart="${i}" data-k="label" value="${esc(x.label)}"></td><td class="num"><input type="number" data-qpart="${i}" data-k="pct" value="${num(x.pct)}" style="width:70px"> %</td><td class="num small">${eur(T.ttc * num(x.pct) / 100)}</td><td class="num"><button class="sm ghost danger" data-act="qPartDel" data-i="${i}">✕</button></td></tr>`).join('')}</table>
+        <div class="row" style="margin-top:6px"><button class="sm" data-act="qPartAdd">＋ Échéance</button>${Math.round(partsSum) !== 100 ? `<span class="small" style="color:var(--bad)">Total des échéances : ${fmt(partsSum, 1)} % (doit faire 100 %)</span>` : '<span class="small" style="color:var(--ok)">100 % ✔</span>'}</div>` : ''}
+      ${cd.mode === 'comptant' ? '<div class="small muted">Totalité payable à réception de la facture.</div>' : ''}
+      <div class="form" style="grid-template-columns:1fr 1fr;margin-top:12px"><label class="f">Délai de paiement (jours)<input type="number" min="0" data-qc="payDays" value="${num(cd.payDays)}"></label><label class="f">Moyen de paiement<input data-qc="method" value="${esc(cd.method || '')}" list="payMethods"></label></div>
+      <datalist id="payMethods"><option value="Virement bancaire"><option value="Chèque"><option value="Carte bancaire"><option value="Virement ou chèque"></datalist>
+      <div class="tiny muted" style="margin-top:10px">Imprimé sur le devis avec : pénalités de retard, indemnité forfaitaire de 40 € pour frais de recouvrement, absence d'escompte, nature des opérations, ${p.hotelByClient || p.mealsByClient ? 'prise en charge client (hôtel / repas), ' : ''}notes cochées « Devis » (${notesFor(p, 'quote').length}) et zone « Bon pour accord ».</div></div></div>`;
+}
+
+/* ---------- PDF du devis ---------- */
+function quotePdfHTML(p, qIn) {
+  const q = qIn || ensureQuote(p); const T = quoteTotals(q); const L = legal(); const c = clientOf(p) || { company: p.client || '' }; const cd = q.cond || {};
+  const nl = (s) => esc(s).replace(/\n/g, '<br>');
+  const css = `@page{size:A4 portrait;margin:12mm 12mm 16mm}body{font-family:Segoe UI,Arial,sans-serif;color:#0d1a20;font-size:10.5px;margin:0}
+    .top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}.top img.me{height:54px}.me-id{font-size:9.5px;color:#4b5b63;margin-top:6px;line-height:1.45}
+    .cli{border:1px solid #c7d3d9;border-radius:8px;padding:10px 12px;min-width:250px;max-width:300px;position:relative}.cli img{position:absolute;right:10px;top:10px;max-height:38px;max-width:90px;object-fit:contain}
+    h1{font-size:22px;margin:18px 0 2px;color:#0b5c78}.meta{display:flex;gap:18px;flex-wrap:wrap;color:#4b5b63;margin-bottom:10px}.meta b{color:#0d1a20}
+    table{border-collapse:collapse;width:100%}th,td{padding:4px 6px;border-bottom:1px solid #e1e8eb;text-align:left;vertical-align:top}th{background:#0b5c78;color:#fff;font-size:9px;text-transform:uppercase;letter-spacing:.04em}
+    td.n,th.n{text-align:right;white-space:nowrap}.sec td{background:#e8f1f4;font-weight:700;color:#0b5c78;font-size:11px;padding-top:7px}.cat td{font-weight:600;color:#4b5b63;font-style:italic}.sub td{font-weight:600}.disc td{color:#b4362f}.txt td{font-style:italic;color:#4b5b63}
+    .desc{color:#5b6b73;font-size:9.5px}.tot{margin-left:auto;width:300px;margin-top:10px}.tot div{display:flex;justify-content:space-between;padding:3px 6px}.tot .big{background:#0b5c78;color:#fff;font-size:13px;font-weight:700;border-radius:4px;margin-top:4px}
+    .box{border:1px solid #c7d3d9;border-radius:8px;padding:8px 10px;margin-top:10px}.two{display:flex;gap:12px;margin-top:12px}.two>div{flex:1}.sign{height:90px}.small{font-size:9px;color:#4b5b63}
+    .foot{position:fixed;bottom:-10mm;left:0;right:0;text-align:center;font-size:8px;color:#7a8b94}.avoid{page-break-inside:avoid}`;
+  const ident = [L.name + (L.legalForm ? ' — ' + L.legalForm : '') + (L.capital ? ` au capital de ${L.capital} €` : ''), [L.address, [L.zip, L.city].filter(Boolean).join(' ')].filter(Boolean).join(', '),
+    [L.siren ? 'SIREN ' + L.siren : '', L.rcs ? 'RCS ' + L.rcs : '', L.vat ? 'TVA ' + L.vat : '', L.ape ? 'APE ' + L.ape : ''].filter(Boolean).join(' · '), [L.phone, L.email, L.web].filter(Boolean).join(' · ')].filter(Boolean);
+  let h = `<!doctype html><html><head><meta charset="utf-8"><title>Devis ${esc(q.number)} — ${esc(p.name)}</title><style>${css}</style></head><body>`;
+  h += `<div class="top"><div><img class="me" src="${LOGO_DATA}"><div class="me-id">${ident.map(esc).join('<br>')}</div></div>
+    <div class="cli">${c.logo ? `<img src="${c.logo}">` : ''}<div class="small">CLIENT</div><b style="font-size:12px">${esc(clientName(c) || '—')}</b>${c.contact && c.company ? `<br>À l'attention de ${esc(c.contact)}` : ''}<br>${clientAddr(c).map(esc).join('<br>')}
+      ${c.siren ? `<div class="small" style="margin-top:4px">SIREN ${esc(c.siren)}${c.vat ? '<br>TVA ' + esc(c.vat) : ''}</div>` : ''}</div></div>`;
+  const va = p.venueAddr && p.venueAddr.address ? [p.venueAddr.address, [p.venueAddr.zip, p.venueAddr.city].filter(Boolean).join(' ')].join(', ') : p.venue || '';
+  h += `<h1>DEVIS N° ${esc(q.number)}</h1><div class="meta"><span>Date : <b>${fmtDate(q.date)}</b></span><span>Valable jusqu'au : <b>${fmtDate(q.validUntil)}</b></span><span>Objet : <b>${esc(q.title || p.name)}</b></span></div>
+    <div class="meta"><span>Dates de la prestation : <b>${fmtDate(p.start)} → ${fmtDate(p.end || p.start)}</b></span>${va ? `<span>Lieu de prestation : <b>${esc(va)}</b></span>` : ''}<span>Nature : <b>${quoteNature(p, q)}</b></span></div>`;
+  if (q.intro) h += `<div style="margin:6px 0 10px">${nl(q.intro)}</div>`;
+  h += `<table><tr><th style="width:70px">Réf.</th><th>Désignation</th><th class="n">Qté</th><th class="n">PU HT</th><th class="n">Coef</th><th class="n">Remise</th><th class="n">TVA</th><th class="n">Total HT</th></tr>`;
+  Object.entries(BUCKETS).forEach(([b, B]) => {
+    const lines = q.lines.filter((l) => l.b === b); if (!lines.filter((l) => l.b !== 'note').length) return; const bt = T.B[b];
+    h += `<tr class="sec"><td colspan="8">${B.l}</td></tr>`; let cat = null;
+    lines.forEach((l) => {
+      if (b === 'prod' && l.cat !== cat) { cat = l.cat; h += `<tr class="cat"><td colspan="8">${esc(CATEGORIES[cat] || 'Autre')}</td></tr>`; }
+      h += `<tr><td>${esc(l.ref || '')}</td><td>${esc(l.label)}${l.desc ? `<div class="desc">${nl(l.desc)}</div>` : ''}</td><td class="n">${fmt(num(l.qty), num(l.qty) % 1 ? 2 : 0)}${l.unit && l.unit !== 'u' ? ' ' + esc(l.unit) : ''}</td><td class="n">${eur(l.pu)}</td><td class="n">${num(l.coef, 1) !== 1 ? fmt(num(l.coef), 2) : ''}</td><td class="n">${num(l.disc) ? fmt(num(l.disc), 1) + ' %' : ''}</td><td class="n">${l.vat === 'auto' ? 'Autoliq.' : String(l.vat || '20').replace('.', ',') + ' %'}</td><td class="n">${eur(lineHT(l))}</td></tr>`;
+    });
+    q.lines.filter((l) => l.b === 'note' && l.after === b).forEach((l) => { h += `<tr class="txt"><td></td><td colspan="7">${esc(l.label)}</td></tr>`; });
+    h += `<tr class="sub"><td></td><td colspan="6">Sous-total ${B.l}</td><td class="n">${eur(bt.brut)}</td></tr>`;
+    if (bt.disc) h += `<tr class="disc"><td></td><td colspan="6">Remise commerciale ${B.l} (${fmt(bt.disc, 2)} %)</td><td class="n">− ${eur(bt.brut - bt.net)}</td></tr>`;
+  });
+  h += `</table><div class="tot avoid"><div><span>Total HT</span><b>${eur(T.ht)}</b></div>${T.vats.map((v) => `<div><span>${v.k === 'auto' ? 'TVA autoliquidée (base ' + eur(v.base) + ')' : `TVA ${String(v.k).replace('.', ',')} % (base ${eur(v.base)})`}</span><b>${eur(v.tva)}</b></div>`).join('')}<div class="big"><span>Total TTC</span><span>${eur(T.ttc)}</span></div></div>`;
+  const cond = cd.mode === 'acompte' ? `Acompte de ${fmt(num(cd.depositPct), 0)} % à la commande (${eur(T.ttc * num(cd.depositPct) / 100)} TTC), solde à réception de facture.` : cd.mode === 'partiel' ? 'Échéancier : ' + (cd.parts || []).map((x) => `${esc(x.label)} : ${fmt(num(x.pct), 0)} % (${eur(T.ttc * num(x.pct) / 100)} TTC)`).join(' ; ') + '.' : 'Paiement comptant à réception de facture.';
+  const life = [p.hotelByClient ? 'l\'hébergement' : '', p.mealsByClient ? 'les repas (frais de vie)' : ''].filter(Boolean);
+  const notes = notesFor(p, 'quote');
+  h += `<div class="two avoid"><div class="box"><b>Conditions de règlement</b><br>${cond}<br>Paiement à ${num(cd.payDays)} jours à compter de la date de facture, par ${esc(cd.method || 'virement')}.${L.iban ? `<br>IBAN ${esc(L.iban)}${L.bic ? ' · BIC ' + esc(L.bic) : ''}${L.bank ? ' (' + esc(L.bank) + ')' : ''}` : ''}
+      ${life.length ? `<br><br><b>Pris en charge par le client :</b> ${life.join(' et ')} de l'équipe technique.` : ''}
+      ${T.auto ? `<br><br><b>${esc(L.autoText || 'Autoliquidation')}</b>` : ''}${L.vatOnDebits ? '<br>Option pour le paiement de la taxe d\'après les débits.' : ''}</div>
+    <div class="box"><b>Bon pour accord</b><div class="small">Date, signature et cachet, précédés de la mention « Bon pour accord »</div><div class="sign"></div></div></div>`;
+  if (notes.length) h += `<div class="box avoid"><b>Notes</b><br>${notes.map((n) => nl(n.text)).join('<br><br>')}</div>`;
+  h += `<div class="small" style="margin-top:10px">Devis valable jusqu'au ${fmtDate(q.validUntil)}. En cas de retard de paiement : pénalités au ${esc(L.latePenalty)}, exigibles sans rappel, et indemnité forfaitaire pour frais de recouvrement de 40 € (art. L441-10 du Code de commerce). Pas d'escompte pour paiement anticipé.${L.cgv ? '<br>' + nl(L.cgv) : ''}</div>`;
+  h += `<div class="small" style="margin-top:14px;padding-top:6px;border-top:1px solid #e1e8eb;text-align:center">${esc(ident.slice(0, 3).join(' — '))}</div></body></html>`;
+  return h;
+}
+function pdfOut(html, name, landscape) {
+  if (NATIVE_FILES) { toast('Génération du PDF…'); return window.desktop.makePdf({ html, defaultName: name, landscape: !!landscape }).then((r) => r && toast('PDF prêt ✔')); }
+  const w = window.open('', '_blank', 'width=1000,height=900'); if (!w) return toast('Autorisez les fenêtres pop-up pour exporter', 'warn');
+  w.document.write(html); w.document.close(); toast('Choisissez « Enregistrer au format PDF » dans la fenêtre d\'impression'); setTimeout(() => w.print(), 700);
+}
+
+/* ---------- Page « Société & tarifs » ---------- */
+function vCompany() {
+  const L = legal(); const R = techRates(); const LR = lifeRates();
+  const f = (k, l, cls = '', extra = '') => `<label class="f ${cls}">${l}<input data-lg="${k}" value="${esc(L[k] == null ? '' : L[k])}" ${extra}></label>`;
+  return `<div class="page-head"><div><h1>🏢 Société & tarifs</h1><div class="sub">Mentions légales imprimées sur les devis et factures · tarifs de vente et coûts</div></div></div>
+  <div class="card" style="margin-bottom:16px"><h3>Identité légale de la société</h3>
+    <label class="f" style="margin-bottom:12px">🔎 Remplir automatiquement (nom ou SIREN)<input data-ac="company" data-ac-fill="lgac" placeholder="Impulsion Groupe…" autocomplete="off"></label>
+    <div class="form">${f('name', 'Raison sociale *', 'span2', 'data-lgac="company"')}${f('legalForm', 'Forme juridique', '', 'list="legalForms" data-lgac="legalForm"')}${f('capital', 'Capital social (€)')}
+      <label class="f span2">Adresse du siège<input data-lg="address" data-lgac="address" data-ac="addr" data-ac-fill="lgac" value="${esc(L.address)}" autocomplete="off"></label>${f('zip', 'Code postal', '', 'data-lgac="zip"')}${f('city', 'Ville', '', 'data-lgac="city"')}
+      ${f('siren', 'SIREN *', '', 'data-lgac="siren"')}${f('siret', 'SIRET', '', 'data-lgac="siret"')}${f('rcs', 'RCS (ville)')}${f('vat', 'N° TVA intracommunautaire', '', 'data-lgac="vat"')}
+      ${f('ape', 'Code APE / NAF')}${f('phone', 'Téléphone')}${f('email', 'Email')}${f('web', 'Site web')}
+      ${f('bank', 'Banque')}${f('iban', 'IBAN', 'span2')}${f('bic', 'BIC')}</div>
+    <datalist id="legalForms">${[...new Set(Object.values(LEGAL_FORMS))].map((v) => `<option value="${v}">`).join('')}</datalist></div>
+  <div class="grid g2"><div class="card"><h3>Conditions par défaut</h3><div class="form" style="grid-template-columns:1fr 1fr">
+      <label class="f">Validité des devis (jours)<input type="number" data-lg="quoteDays" value="${num(L.quoteDays)}"></label><label class="f">Délai de paiement (jours)<input type="number" data-lg="payDays" value="${num(L.payDays)}"></label>
+      <label class="f">Acompte par défaut (%)<input type="number" data-lg="depositPct" value="${num(L.depositPct)}"></label>${f('method', 'Moyen de paiement')}
+      <label class="f span2">Pénalités de retard (« pénalités au … »)<input data-lg="latePenalty" value="${esc(L.latePenalty)}"></label>
+      <label class="f span2">Mention d'autoliquidation<input data-lg="autoText" value="${esc(L.autoText)}"></label>
+      <label class="row small span2" style="gap:6px"><input type="checkbox" data-lgchk="vatOnDebits" ${L.vatOnDebits ? 'checked' : ''}>Option pour le paiement de la TVA d'après les débits</label>
+      <label class="f span2">Conditions générales / mentions libres (bas des devis)<textarea data-lg="cgv" rows="3">${esc(L.cgv || '')}</textarea></label></div></div>
+    <div class="card"><h3>Coefficients de location (selon la durée)</h3><div class="row" style="gap:8px">${coefs().map((v, i) => `<label class="f" style="width:70px">${i + 1} jour${i ? 's' : ''}<input type="number" step="0.05" data-coef="${i}" value="${v}"></label>`).join('')}</div>
+      <div class="row" style="margin-top:8px"><button class="sm" data-act="coefAdd">＋ Jour</button>${coefs().length > 1 ? '<button class="sm ghost" data-act="coefDel">− Jour</button>' : ''}<span class="tiny muted">Au-delà : +${fmt(coefs().length > 1 ? coefs()[coefs().length - 1] - coefs()[coefs().length - 2] : 0.5, 2)} par jour.</span></div>
+      <h3 style="margin-top:18px">Frais de vie (quand ils ne sont pas pris en charge par le client)</h3><div class="form" style="grid-template-columns:1fr 1fr">
+      <label class="f">Nuitée d'hôtel / pers. (€ HT)<input type="number" data-life="hotel" value="${num(LR.hotel)}"></label><label class="f">Repas / pers. / jour (€ HT)<input type="number" data-life="meals" value="${num(LR.meals)}"></label></div></div></div>
+  <div class="card flat" style="margin-top:16px"><div style="padding:14px 16px 4px" class="row"><h3 style="margin:0">👷 Types de techniciens & tarifs</h3><span class="tiny muted">Tarif de vente au client et coût (salaire chargé, facture du freelance…) par jour, HT</span></div>
+    <table><tr><th>Type</th><th class="num">Prix de vente / jour HT</th><th class="num">Coût / jour HT 🔒</th><th class="num">Marge / jour</th><th></th></tr>
+    ${Object.entries(R).map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td class="num"><input type="number" step="any" data-rate="${esc(k)}" data-k="price" value="${num(v.price)}" style="width:100px"> €</td><td class="num"><input type="number" step="any" data-rate="${esc(k)}" data-k="cost" value="${num(v.cost)}" style="width:100px"> €</td><td class="num">${eur(num(v.price) - num(v.cost))}</td><td class="num"><button class="sm ghost danger" data-act="rateDel" data-k="${esc(k)}">✕</button></td></tr>`).join('')}
+    <tr><td colspan="5"><div class="row"><input id="rateNew" placeholder="＋ Nouveau type (ex. Pupitreur)" style="width:240px"><button class="sm" data-act="rateAdd">Ajouter</button></div></td></tr></table></div>
+  <div class="small muted" style="margin-top:12px">Les prix des produits (location / jour, vente, coûts) se règlent dans chaque fiche du Catalogue ; ceux des véhicules dans leur fiche.</div>`;
+}
+
+/* ---------- Actions ---------- */
+const qLine = (id) => { const p = curProject(); return p && p.quote ? p.quote.lines.find((l) => l.id === id) : null; };
+const keepY = () => { const y = $main().scrollTop; render(); $main().scrollTop = y; };
+const devisActions = {
+  openQuote() { const p = curProject(); const isNew = !p.quote; ensureQuote(p); Store.save(); go('quote', { projectId: p.id }); if (isNew) toast('Devis créé depuis le projet ✔ — ajustez prix, coefficients et remises'); },
+  quotePdf() { const p = curProject(); const q = ensureQuote(p); if (q.state === 'brouillon' || !q.versions.length || JSON.stringify(Object.assign({}, q, { versions: 0 })) !== JSON.stringify(Object.assign({}, q.versions[0].doc, { versions: 0 }))) quoteSnapshot(p, 'PDF du ' + new Date().toLocaleDateString('fr-FR')); Store.save(); pdfOut(quotePdfHTML(p), `Devis_${q.number}_${safeName(p.name)}.pdf`); },
+  qSync() { quoteSync(curProject()); Store.save(); keepY(); },
+  qSaveVersion() { const label = prompt('Nom de cette version (facultatif) :', ''); if (label === null) return; quoteSnapshot(curProject(), label); Store.save(); toast('Version enregistrée ✔'); keepY(); },
+  qVersions() {
+    const p = curProject(); const q = ensureQuote(p);
+    openModal(`<h2>🕘 Versions du devis ${esc(q.number)}</h2><div class="small muted">Une version est enregistrée automatiquement à chaque PDF, envoi ou acceptation. Restaurer remet le devis dans cet état (l'état actuel est gardé comme version).</div>
+      ${q.versions.length ? `<table style="margin-top:12px"><tr><th>Version</th><th>Date</th><th>Par</th><th class="num">Total HT</th><th></th></tr>${q.versions.map((v) => `<tr><td><b>v${v.n}</b> ${esc(v.label || '')}</td><td class="small">${new Date(v.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</td><td class="small">${esc(v.by || '')}</td><td class="num">${eur(v.ht)}</td>
+        <td class="num"><button class="sm" data-act="qVerPdf" data-id="${v.id}">PDF</button> <button class="sm primary" data-act="qVerRestore" data-id="${v.id}">↩ Restaurer</button></td></tr>`).join('')}</table>` : '<div class="empty" style="padding:20px">Aucune version enregistrée.</div>'}
+      <div class="modal-actions"><button data-act="closeModal">Fermer</button></div>`);
+  },
+  qVerPdf(el) { const p = curProject(); const v = p.quote.versions.find((x) => x.id === el.dataset.id); if (v) pdfOut(quotePdfHTML(p, Object.assign({ versions: [] }, v.doc)), `Devis_${v.doc.number}_v${v.n}.pdf`); },
+  qVerRestore(el) {
+    const p = curProject(); const q = p.quote; const v = q.versions.find((x) => x.id === el.dataset.id); if (!v || !confirm(`Revenir à la version v${v.n} du ${new Date(v.at).toLocaleString('fr-FR')} ?\nL'état actuel est conservé comme nouvelle version.`)) return;
+    quoteSnapshot(p, 'Avant retour à v' + v.n); const versions = q.versions; p.quote = Object.assign(deepClone(v.doc), { versions }); Store.save(); closeModal(); keepY(); toast(`Version v${v.n} restaurée ✔`);
+  },
+  qState(el) {
+    const p = curProject(); const q = ensureQuote(p); const v = el.dataset.v;
+    if (v === 'envoye') { q.state = 'envoye'; q.sentAt = new Date().toISOString(); quoteSnapshot(p, 'Envoyé au client'); if (p.status === 'concept') { p.status = 'option'; toast('Projet passé en « Option » (en attente de réponse du client)'); } }
+    if (v === 'accepte') { const via = prompt('Comment le client a-t-il validé ? (ex. : devis signé, mail, bon de commande n°…)', 'Devis signé'); if (via === null) return; q.state = 'accepte'; q.acceptedAt = new Date().toISOString(); q.acceptedVia = via; quoteSnapshot(p, 'Accepté — ' + via); if (p.status !== 'confirme') { p.status = 'confirme'; toast('🎉 Projet confirmé !'); confetti(); } }
+    if (v === 'refuse') { q.state = 'refuse'; quoteSnapshot(p, 'Refusé'); if (confirm('Le client a refusé : passer le projet en « Annulé » ?')) p.status = 'annule'; }
+    if (v === 'brouillon') { q.state = 'brouillon'; }
+    Store.save(); keepY();
+  },
+  qLineAdd(el) { const p = curProject(); const b = el.dataset.b; const q = ensureQuote(p); const l = { id: uid('ql'), b, cat: b === 'prod' ? 'autre' : '', ref: '', label: b === 'transport' ? 'Transport' : b === 'extra' ? 'Coût supplémentaire' : 'Nouvelle ligne', qty: 1, unit: b === 'transport' ? 'forfait' : 'u', pu: 0, coef: 1, disc: 0, vat: q.defaultVat || '20', cost: 0 }; const i = q.lines.map((x) => x.b).lastIndexOf(b); q.lines.splice(i < 0 ? q.lines.length : i + 1, 0, l); Store.save(); keepY(); },
+  qNoteAdd(el) { const q = ensureQuote(curProject()); const b = el.dataset.b; const l = { id: uid('ql'), b: 'note', after: b, label: '' }; q.lines.push(l); Store.save(); keepY(); },
+  qLineDel(el) { const q = curProject().quote; const l = qLine(el.dataset.id); if (l && l.src && !confirm('Cette ligne vient du projet : elle reviendra si vous cliquez « Mettre à jour depuis le projet ». La supprimer quand même ?')) return; q.lines = q.lines.filter((x) => x.id !== el.dataset.id); Store.save(); keepY(); },
+  qLineUp(el) { const q = curProject().quote; const i = q.lines.findIndex((x) => x.id === el.dataset.id); const b = q.lines[i].b; for (let j = i - 1; j >= 0; j--) if (q.lines[j].b === b && q.lines[j].cat === q.lines[i].cat) { [q.lines[j], q.lines[i]] = [q.lines[i], q.lines[j]]; break; } Store.save(); keepY(); },
+  qBulk() {
+    const q = curProject().quote; const sc = document.getElementById('qbScope').value; const fld = document.getElementById('qbField').value; let v = document.getElementById('qbVal').value.trim();
+    if (v === '') return toast('Indiquez une valeur', 'warn');
+    if (fld === 'vat') { v = /^a/i.test(v) ? 'auto' : String(num(v)).replace(/^5$/, '5.5'); if (!VATS[v]) return toast('TVA : 20, 10, 5.5 ou auto', 'warn'); } else v = num(v);
+    const match = (l) => l.b !== 'note' && (sc === 'all' || (sc === 'allprod' && l.b === 'prod') || (sc.startsWith('cat:') && l.b === 'prod' && l.cat === sc.slice(4)) || l.b === sc);
+    let n = 0; q.lines.forEach((l) => { if (match(l)) { l[fld] = v; if (fld === 'coef') l.coefSet = true; n++; } }); if (fld === 'vat' && sc === 'all') q.defaultVat = v;
+    Store.save(); keepY(); toast(`${n} ligne(s) modifiée(s)`);
+  },
+  qMode(el) { const q = curProject().quote; q.cond.mode = el.dataset.v; Store.save(); keepY(); },
+  qPartAdd() { const q = curProject().quote; q.cond.parts = q.cond.parts || []; q.cond.parts.push({ label: 'Échéance', pct: 0 }); Store.save(); keepY(); },
+  qPartDel(el) { const q = curProject().quote; q.cond.parts.splice(+el.dataset.i, 1); Store.save(); keepY(); },
+  noteAdd(el) { const o = noteTarget(el.dataset.ns); ensureBiz(o); o.notesList.push({ id: uid('nt'), text: '', quote: false, internal: true, invoice: false }); if (el.dataset.ns === 'modal') { readProjectModal(); openModal(projectForm(ui.edit)); } else { Store.save(); keepY(); } },
+  noteDel(el) { const o = noteTarget(el.dataset.ns); o.notesList.splice(+el.dataset.i, 1); if (el.dataset.ns === 'modal') { readProjectModal(); openModal(projectForm(ui.edit)); } else { Store.save(); keepY(); } },
+  timingAdd() { const p = curProject(); ensureBiz(p); const last = p.timings[p.timings.length - 1]; p.timings.push({ id: uid('tm'), phase: last ? 'exploitation' : 'livraison', date: last ? last.date : p.start, from: '08:00', to: '18:00', techs: last ? num(last.techs) : 2, note: '' }); Store.save(); keepY(); },
+  timingDel(el) { const p = curProject(); p.timings = p.timings.filter((t) => t.id !== el.dataset.id); Store.save(); keepY(); },
+  timingsAuto() {
+    const p = curProject(); ensureBiz(p); const D = rangeDays(p.start, p.end || p.start); if (!D.length) return toast('Renseignez les dates du projet', 'warn');
+    const n = Math.max(2, num(p.crewNeeded) || 2); const T = (phase, date, from, to, techs) => p.timings.push({ id: uid('tm'), phase, date, from, to, techs, note: '' });
+    T('livraison', D[0], '07:00', '09:00', 2); T('montage', D[0], '09:00', '18:00', n);
+    (D.length > 2 ? D.slice(1, -1) : D.length === 2 ? [D[1]] : [D[0]]).forEach((d) => T('exploitation', d, '09:00', '19:00', Math.max(1, Math.ceil(n / 2))));
+    T('demontage', D[D.length - 1], '19:00', '23:00', n); T('retour', D[D.length - 1], '23:00', '23:59', 2);
+    Store.save(); keepY(); toast('Timings proposés : ajustez horaires et effectifs');
+  },
+  timingsToRoadmap() {
+    const p = curProject(); const rm = ensureRoadmap(p); let n = 0;
+    p.timings.forEach((t) => { const lab = `${PHASES[t.phase].l}${t.to ? ' (jusqu\'à ' + t.to + ')' : ''}${t.note ? ' — ' + t.note : ''}`; if (rm.schedule.some((x) => x.date === t.date && x.time === t.from && x.label === lab)) return; rm.schedule.push({ id: uid('sch'), date: t.date, time: t.from, label: lab, note: num(t.techs) ? `${num(t.techs)} tech.` : '' }); n++; });
+    Store.save(); toast(n ? `${n} étape(s) ajoutée(s) au planning de la feuille de route ✔` : 'Déjà dans la feuille de route');
+  },
+  coefAdd() { const C = coefs(); C.push(r2(num(C[C.length - 1]) + (C.length > 1 ? num(C[C.length - 1]) - num(C[C.length - 2]) : 0.5))); Store.save(); keepY(); },
+  coefDel() { coefs().pop(); Store.save(); keepY(); },
+  rateAdd() { const v = (document.getElementById('rateNew').value || '').trim(); if (!v) return; const st = Store.db.settings; if (!st.skills.includes(v)) st.skills.push(v); techRates()[v] = techRates()[v] || { price: 350, cost: 230 }; Store.save(); keepY(); },
+  rateDel(el) { const k = el.dataset.k; if (!confirm(`Retirer le type « ${k} » ?`)) return; delete Store.db.settings.techRates[k]; Store.db.settings.skills = Store.db.settings.skills.filter((s) => s !== k); Store.save(); keepY(); }
+};
+function readProjectModal() {
+  const p = ui.edit; if (!p) return; readForm('#modal [data-jf]', p, 'jf'); p.venueAddr = p.venueAddr || {}; document.querySelectorAll('#modal [data-jv]').forEach((el) => { p.venueAddr[el.dataset.jv] = el.value.trim(); });
+  ensureBiz(p); document.querySelectorAll('#modal [data-nt]').forEach((el) => { const n = p.notesList[+el.dataset.nt]; if (n) n[el.dataset.nk] = el.type === 'checkbox' ? el.checked : el.value; });
+  ['hotelByClient', 'mealsByClient'].forEach((k) => { const el = document.querySelector(`#modal [data-jchk="${k}"]`); if (el) p[k] = el.checked; });
+  const sale = document.getElementById('pjSale'); if (sale) p.sale = sale.checked;
+}
+function devisChange(t) {
+  const p = curProject(); const d = t.dataset;
+  if (d.ns === 'project' && d.nt !== undefined && p) { const n = ensureBiz(p).notesList[+d.nt]; if (n) { n[d.nk] = t.type === 'checkbox' ? t.checked : t.value; Store.save(); if (t.type === 'checkbox') keepY(); } return true; }
+  if (d.ns === 'modal') return true;
+  if (d.pchk && p) { p[d.pchk] = t.checked; if (p.quote) quoteSync(p, true); Store.save(); keepY(); return true; }
+  if (d.tm && p) { const tm = p.timings.find((x) => x.id === d.tm); if (tm) { tm[d.k] = d.k === 'techs' ? Math.max(0, num(t.value)) : t.value; Store.save(); keepY(); } return true; }
+  if (d.ql) { const l = qLine(d.ql); if (!l) return true; const k = d.k; l[k] = ['qty', 'pu', 'coef', 'disc', 'cost'].includes(k) ? num(t.value) : t.value; if (k === 'coef') l.coefSet = true; if (k === 'disc') l.disc = Math.max(0, Math.min(100, l.disc));
+    if (k === 'techType') { const R = rateFor(t.value); l.pu = num(R.price); l.cost = num(R.cost); if (!l.src) l.label = t.value; }
+    Store.save(); keepY(); return true; }
+  if (d.qadd) { const q = ensureQuote(p); if (!t.value) return true;
+    if (d.qadd === 'prod') { const x = getProduct(t.value); const days = Math.max(1, rangeDays(p.start, p.end || p.start).length); const sale = catOf(p) === 'vente'; const l = { id: uid('ql'), b: 'prod', cat: x.category || 'autre', productId: x.id, ref: x.ref || '', label: x.name, qty: 1, unit: 'u', pu: num(sale ? x.priceSale : x.priceDay), coef: sale ? 1 : coefFor(days), disc: 0, vat: q.defaultVat || '20', cost: sale ? num(x.costBuy) : r2(num(x.costDay) * days), sale }; q.lines.push(l); quoteSync(p, true); }
+    else { const R = rateFor(t.value); const days = Math.max(1, rangeDays(p.start, p.end || p.start).length); const l = { id: uid('ql'), b: 'tech', techType: t.value, ref: '', label: t.value, qty: days, unit: 'j', pu: num(R.price), coef: 1, disc: 0, vat: q.defaultVat || '20', cost: num(R.cost) }; const i = q.lines.map((x) => x.b).lastIndexOf('tech'); q.lines.splice(i < 0 ? q.lines.length : i + 1, 0, l); }
+    Store.save(); keepY(); return true; }
+  if (d.qf && p) { const q = ensureQuote(p); if (d.qf === 'clientId') { p.clientId = t.value || undefined; const c = getClient(t.value); if (c) { p.client = clientName(c); if (c.payDays != null) q.cond.payDays = c.payDays; } } else q[d.qf] = t.value; Store.save(); keepY(); return true; }
+  if (d.qbd) { p.quote.bucketDisc[d.qbd] = Math.max(0, Math.min(100, num(t.value))); Store.save(); keepY(); return true; }
+  if (d.qc) { p.quote.cond[d.qc] = d.qc === 'method' ? t.value : num(t.value); Store.save(); keepY(); return true; }
+  if (d.qpart !== undefined) { const x = p.quote.cond.parts[+d.qpart]; x[d.k] = d.k === 'pct' ? num(t.value) : t.value; Store.save(); keepY(); return true; }
+  if (d.qcost !== undefined) { ui.qCost = t.checked; keepY(); return true; }
+  if (d.lg) { const L = legal(); L[d.lg] = ['quoteDays', 'payDays', 'depositPct'].includes(d.lg) ? num(t.value) : t.value.trim(); if (d.lg === 'name') Store.db.settings.company = L.name; if (d.lg === 'siren' && !L.vat) L.vat = vatFromSiren(L.siren); Store.save(); return true; }
+  if (d.lgchk) { legal()[d.lgchk] = t.checked; Store.save(); return true; }
+  if (d.coef !== undefined) { coefs()[+d.coef] = num(t.value, 1); Store.save(); return true; }
+  if (d.life) { lifeRates()[d.life] = num(t.value); Store.save(); return true; }
+  if (d.rate) { techRates()[d.rate][d.k] = num(t.value); Store.save(); keepY(); return true; }
+  return false;
+}
+/* Champs « Société » remplis par la recherche automatique : ils déclenchent un input, on les enregistre */
+document.addEventListener('input', (e) => { const t = e.target; if (!e.isTrusted && t.dataset && t.dataset.lg) devisChange(t); });
+
+/* ---------- Liste de tous les devis ---------- */
+function vQuotes() {
+  const f = ui.qFilter || 'tous'; const fc = ui.projCat || 'all';
+  const all = Store.db.projects.filter((p) => p.quote).filter((p) => fc === 'all' || catOf(p) === fc);
+  const list = all.filter((p) => f === 'tous' || p.quote.state === f).sort((a, b) => (b.quote.date || '').localeCompare(a.quote.date || ''));
+  const sum = (arr, k) => arr.reduce((a, p) => a + quoteTotals(p.quote)[k], 0);
+  const acc = all.filter((p) => p.quote.state === 'accepte'); const pend = all.filter((p) => p.quote.state === 'envoye');
+  const noQuote = Store.db.projects.filter((p) => !p.quote && p.status !== 'annule' && (p.end || p.start || '9') >= todayISO());
+  return `<div class="page-head"><div><h1>💶 Devis</h1><div class="sub">${all.length} devis · ${noQuote.length} projet(s) à venir sans devis</div></div>
+    <div class="row"><div class="seg">${[['tous', 'Tous'], ...Object.entries(QSTATE).map(([k, v]) => [k, v.l])].map(([k, l]) => `<button class="${f === k ? 'on' : ''}" data-act="qFilter" data-v="${k}">${l}</button>`).join('')}</div>
+    <select data-ui-sel="projCat"><option value="all">Toutes catégories</option>${Object.entries(PROJECT_CATS).map(([k, c]) => `<option value="${k}" ${fc === k ? 'selected' : ''}>${c.ic} ${c.l}</option>`).join('')}</select><button data-nav-go="company">🏢 Société & tarifs</button></div></div>
+  <div class="grid g4" style="margin-bottom:16px"><div class="card kpi"><div class="l">Acceptés (HT)</div><div class="v" style="font-size:24px">${eur(sum(acc, 'ht'))}</div><div class="small muted">${acc.length} devis · marge ${eur(sum(acc, 'margin'))}</div></div>
+    <div class="card kpi"><div class="l">En attente (HT)</div><div class="v" style="font-size:24px">${eur(sum(pend, 'ht'))}</div><div class="small muted">${pend.length} devis envoyé(s)</div></div>
+    <div class="card kpi"><div class="l">Taux de transformation</div><div class="v" style="font-size:24px">${acc.length + all.filter((p) => p.quote.state === 'refuse').length ? fmt(acc.length / (acc.length + all.filter((p) => p.quote.state === 'refuse').length) * 100) + ' %' : '—'}</div><div class="small muted">acceptés / (acceptés + refusés)</div></div>
+    <div class="card kpi"><div class="l">Marge moyenne</div><div class="v" style="font-size:24px">${sum(acc, 'ht') ? fmt(sum(acc, 'margin') / sum(acc, 'ht') * 100, 1) + ' %' : '—'}</div><div class="small muted">sur les devis acceptés</div></div></div>
+  ${list.length ? `<div class="card flat"><table><tr><th>N°</th><th>Projet</th><th>Client</th><th>Date</th><th>État</th><th class="num">HT</th><th class="num">TTC</th><th class="num">Marge</th></tr>
+    ${list.map((p) => { const q = p.quote; const T = quoteTotals(q); const s = QSTATE[q.state]; return `<tr class="click" data-act="openQuoteOf" data-id="${p.id}"><td><b>${esc(q.number)}</b></td><td>${esc(p.name)}<div class="tiny">${statusTag(p)}</div></td><td class="small">${esc(clientName(clientOf(p)) || p.client || '—')}</td><td class="small">${fmtDate(q.date)}</td>
+      <td><span class="tag" style="background:${s.c}22;color:${s.c};border-color:${s.c}66">${s.l}</span></td><td class="num">${eur(T.ht)}</td><td class="num">${eur(T.ttc)}</td><td class="num" style="color:${T.margin >= 0 ? 'var(--ok)' : 'var(--bad)'}">${eur(T.margin)}<div class="tiny muted">${T.ht ? fmt(T.pct, 1) + ' %' : ''}</div></td></tr>`; }).join('')}</table></div>`
+    : `<div class="card empty"><div class="e">💶</div>Aucun devis ici. Ouvrez un projet puis « Créer le devis ».</div>`}
+  ${noQuote.length ? `<div class="card" style="margin-top:16px"><h3>Projets à venir sans devis</h3>${noQuote.map((p) => `<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)"><span>${esc(p.name)} <span class="tiny muted">${fmtDate(p.start)} · ${esc(p.client || '')}</span> ${statusTag(p)}</span><button class="sm" data-act="openQuoteOf" data-id="${p.id}">＋ Créer le devis</button></div>`).join('')}</div>` : ''}`;
+}
+Object.assign(devisActions, {
+  qFilter(el) { ui.qFilter = el.dataset.v; render(); },
+  openQuoteOf(el) { ui.projectId = el.dataset.id; devisActions.openQuote(); }
+});
+
+;
 /* js/views.js */
 /* =====================================================================
    VIEWS — interface, navigation, actions
@@ -5963,9 +6555,9 @@ function go(view, params = {}) { Object.assign(ui, { view }, params); render(); 
 
 function render() {
   document.querySelectorAll('#nav a').forEach((a) => {
-    const v = a.dataset.nav; a.classList.toggle('on', v === ui.view || (v === 'projects' && (ui.view === 'project' || ui.view === 'screen' || ui.view === 'scene' || ui.view === 'roadmap')));
+    const v = a.dataset.nav; a.classList.toggle('on', v === ui.view || (v === 'projects' && (ui.view === 'project' || ui.view === 'screen' || ui.view === 'scene' || ui.view === 'roadmap')) || (v === 'quotes' && ui.view === 'quote'));
   });
-  const V = { home: vHome, catalog: vCatalog, stock: vStock, planning: vPlanning, projects: vProjects, project: vProject, screen: vScreen, settings: vSettings, team: vTeam, vehicles: vVehicles, scene: vScene, roadmap: vRoadmap, accounts: vAccounts, journal: vJournal }[ui.view] || vHome;
+  const V = { home: vHome, catalog: vCatalog, stock: vStock, planning: vPlanning, projects: vProjects, project: vProject, screen: vScreen, settings: vSettings, team: vTeam, vehicles: vVehicles, scene: vScene, roadmap: vRoadmap, accounts: vAccounts, journal: vJournal, clients: vClients, quote: vQuote, quotes: vQuotes, company: vCompany }[ui.view] || vHome;
   $main().innerHTML = V();
   afterRender();
 }
@@ -6010,8 +6602,8 @@ function vHome() {
   </div>`;
 }
 function statusTag(p) {
-  const cls = { devis: 'warn', confirme: 'info', encours: 'ok', termine: '', annule: 'bad' }[p.status] || '';
-  return `<span class="tag ${cls}">${STATUSES[p.status] || p.status}</span>${catOf(p) ? ' ' + catTag(p) : ''}`;
+  const c = STATUS_COLORS[p.status] || '#8ba2ae';
+  return `<span class="tag st-tag" title="${esc(STATUS_HINT[p.status] || '')}" style="background:${c}${p.status === 'annule' ? '' : '22'};color:${p.status === 'annule' ? '#cfd8dc' : c};border-color:${p.status === 'annule' ? '#55626a' : c + '66'}"><i style="background:${c}"></i>${STATUSES[p.status] || p.status}</span>${catOf(p) ? ' ' + catTag(p) : ''}`;
 }
 
 /* ---------------- CATALOGUE ---------------- */
@@ -6039,7 +6631,9 @@ function productForm(p) {
   let h = `<h2>${p._new ? 'Nouvelle référence' : 'Modifier la référence'}</h2><div class="form">
     <label class="f">Catégorie<select data-pf="category">${Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}" ${p.category === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
     ${f('ref', 'Référence *')}${f('name', 'Désignation *', 'text', 'span2')}${f('brand', 'Marque')}${f('stock', 'Quantité en stock', 'number')}
-    ${p.category !== 'dalle' ? f('weightKg', 'Poids unitaire (kg)', 'number') : ''}${f('volumeM3', 'Volume unitaire transport (m³)', 'number')}`;
+    ${p.category !== 'dalle' ? f('weightKg', 'Poids unitaire (kg)', 'number') : ''}${f('volumeM3', 'Volume unitaire transport (m³)', 'number')}
+    <div class="span4 pf-price"><b>💶 Prix & coûts (HT)</b> <span class="tiny muted">— utilisés pour les devis ; les coûts ne sont jamais imprimés</span></div>
+    ${f('priceDay', 'Location : prix / jour (€ HT)', 'number')}${f('priceSale', 'Vente : prix unitaire (€ HT)', 'number')}${f('costDay', 'Coût / jour 🔒 (sous-location…)', 'number')}${f('costBuy', 'Prix d\'achat 🔒 (€ HT)', 'number')}`;
   if (p.category === 'dalle') {
     h += `${f('pitch', 'Pitch (mm)', 'number')}${f('widthMm', 'Largeur (mm)', 'number')}${f('heightMm', 'Hauteur (mm)', 'number')}${f('depthMm', 'Profondeur (mm)', 'number')}
     ${f('pxW', 'Résolution largeur (px)', 'number')}${f('pxH', 'Résolution hauteur (px)', 'number')}${f('weightKg', 'Poids (kg)', 'number')}
@@ -6116,7 +6710,7 @@ function vPlanning() {
     const txt = `${sh ? '⚠ ' : ''}${esc(p.name)}${wide ? ` · ${nD} dalles${v !== 'annee' && crewTxt(p) ? ' · ' + crewTxt(p) : ''}` : ''}`;
     return `<div class="g-row"><div class="g-label"><b>${catOf(p) ? PROJECT_CATS[catOf(p)].ic + ' ' : ''}${esc(p.name)}</b><span class="tiny muted">${fmtDate(p.start)}${p.end && p.end !== p.start ? ' → ' + fmtDate(p.end) : ''}${p.venue ? ' · ' + esc(p.venue) : ''}</span></div>
       <div class="g-track">${bg}${ti >= 0 && ti < days ? `<div class="g-today" style="left:${(ti + .5) / days * 100}%"></div>` : ''}
-      <div class="g-bar ${p.status === 'devis' ? 'devis' : ''}" data-act="openProject" data-id="${p.id}" title="${esc(p.name)} — ${fmtDate(p.start)} → ${fmtDate(p.end || p.start)}${p.venue ? ' · ' + esc(p.venue) : ''}" style="left:${a / days * 100}%;width:${(b - a + 1) / days * 100}%;background:${p.color}">${txt}</div></div></div>`;
+      <div class="g-bar ${p.status === 'option' || p.status === 'concept' ? 'devis' : ''}" data-act="openProject" data-id="${p.id}" title="${esc(p.name)} — ${fmtDate(p.start)} → ${fmtDate(p.end || p.start)}${p.venue ? ' · ' + esc(p.venue) : ''}" style="left:${a / days * 100}%;width:${(b - a + 1) / days * 100}%;background:${p.color}">${txt}</div></div></div>`;
   }).join('');
   // année : récapitulatif par mois
   const recap = v === 'annee' ? `<div class="grid g4" style="margin-top:14px">${Array.from({ length: 12 }, (_, m) => { const ms = `${start.slice(0, 4)}-${String(m + 1).padStart(2, '0')}`; const L = projs.filter((p) => p.start.slice(0, 7) <= ms && (p.end || p.start).slice(0, 7) >= ms);
@@ -6154,14 +6748,20 @@ function vProjects() {
     : `<div class="card empty"><div class="e">✦</div>Aucun projet ici. Créez-en un pour commencer !</div>`}`;
 }
 function projectForm(p) {
+  ensureBiz(p); const va = p.venueAddr || {}; const cl = (Store.db.clients || []).slice().sort((a, b) => clientName(a).localeCompare(clientName(b)));
   return `<h2>${p._new ? 'Nouveau projet' : 'Infos du projet'}</h2><div class="form">
-   <label class="f span2">Nom du projet *<input data-jf="name" value="${esc(p.name)}"></label><label class="f">Client<input data-jf="client" value="${esc(p.client || '')}"></label><label class="f">Lieu<input data-jf="venue" value="${esc(p.venue || '')}"></label>
+   <label class="f span2">Nom du projet *<input data-jf="name" value="${esc(p.name)}"></label>
+   <label class="f span2">Client<span class="row" style="gap:6px;flex-wrap:nowrap"><select data-jf="clientId" style="flex:1"><option value="">${p.client && !p.clientId ? esc(p.client) + ' (hors carnet)' : '— Choisir dans le carnet —'}</option>${cl.map((c) => `<option value="${c.id}" ${p.clientId === c.id ? 'selected' : ''}>${esc(clientName(c))}${c.city ? ' — ' + esc(c.city) : ''}</option>`).join('')}</select><button class="sm" data-act="projNewClient" title="Nouveau client">＋</button></span></label>
+   <label class="f span2">Lieu (nom)<input data-jf="venue" value="${esc(p.venue || '')}" placeholder="Ex. : Accor Arena"></label>
+   <label class="f span2">Adresse du lieu de prestation (tapez le début)<input data-jv="address" data-ac="addr" data-ac-fill="jv" value="${esc(va.address || '')}" autocomplete="off"></label>
+   <label class="f">Code postal<input data-jv="zip" value="${esc(va.zip || '')}"></label><label class="f">Ville<input data-jv="city" value="${esc(va.city || '')}"></label>
    <label class="f">Date de sortie<input type="date" data-jf="start" value="${p.start || ''}"></label><label class="f">Date de retour<input type="date" data-jf="end" value="${p.end || ''}"></label>
    <label class="f">Catégorie<select data-jf="cat"><option value="">— Choisir —</option>${Object.entries(PROJECT_CATS).map(([k, c]) => `<option value="${k}" ${catOf(p) === k ? 'selected' : ''}>${c.ic} ${c.l}</option>`).join('')}</select></label>
-   <label class="f">Statut<select data-jf="status">${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}" ${p.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
    <label class="f">Couleur<input type="color" data-jf="color" value="${p.color}"></label>
+   <div class="f span4"><span>Statut</span><div class="st-pick">${Object.entries(STATUSES).map(([k, v]) => `<label class="st-opt" style="--c:${STATUS_COLORS[k]}"><input type="radio" name="pjStatus" data-jf="status" value="${k}" ${p.status === k ? 'checked' : ''}><span><i></i><b>${v}</b><small>${STATUS_HINT[k]}</small></span></label>`).join('')}</div></div>
+   <label class="row small span2" style="gap:8px"><input type="checkbox" data-jchk="hotelByClient" ${p.hotelByClient ? 'checked' : ''}>🏨 Hôtel pris en charge par le client</label><label class="row small span2" style="gap:8px"><input type="checkbox" data-jchk="mealsByClient" ${p.mealsByClient ? 'checked' : ''}>🍽️ Frais de vie (repas) pris en charge par le client</label>
    <label class="f span4 row" style="gap:10px;align-items:center;flex-direction:row"><input type="checkbox" id="pjSale" ${p.sale ? 'checked' : ''} style="width:auto"><span><b>💼 Projet de vente / étude</b> — ne réserve aucun stock ; dalles hors catalogue autorisées pour les rendus (plans, pixel map, 3D, PDF)</span></label>
-   <label class="f span4">Notes<textarea data-jf="notes">${esc(p.notes || '')}</textarea></label></div>
+   <div class="f span4"><span>Notes — cochez où chacune apparaît</span>${notesEditorHTML(p.notesList, 'modal')}</div></div>
    <div class="modal-actions"><button data-act="closeModal">Annuler</button><button class="primary" data-act="saveProject">${p._new ? 'Créer le projet ✦' : 'Enregistrer'}</button></div>`;
 }
 function vProject() {
@@ -6173,9 +6773,10 @@ function vProject() {
     <div class="sub">${esc(p.client || '—')}${p.venue ? ' · ' + esc(p.venue) : ''} · 📅 ${fmtDate(p.start)} → ${fmtDate(p.end)} · ${statusTag(p)}</div>
     ${p._mod ? `<div class="tiny muted" style="margin-top:4px">🕘 ${modTxt(p)}</div>` : ''}
     ${p.screens.length ? `<div class="small" style="margin-top:6px">🟦 Surface LED totale : <b>${fmt(p.screens.reduce((a, x) => a + screenM2(x), 0), 2)} m²</b> · ${p.screens.reduce((a, x) => a + panelCount(x), 0)} dalles</div>` : ''}</div>
-    <div class="row"><button data-act="openRoadmap">📋 Feuille de route</button>${p.screens.length ? '<button data-act="openScene">🎬 Vue 3D de la scène</button>' : ''}<button data-act="editProjectInfo">✎ Infos</button><button data-act="dupProject">⧉ Dupliquer</button><button data-act="exportMaterialCSV">⇩ Matériel CSV</button><button class="primary" data-act="exportProjectPDF">⇩ Dossier PDF équipes</button></div></div>
+    <div class="row"><button data-act="openRoadmap">📋 Feuille de route</button>${p.screens.length ? '<button data-act="openScene">🎬 Vue 3D de la scène</button>' : ''}<button class="primary" data-act="openQuote">💶 Devis</button><button data-act="editProjectInfo">✎ Infos</button><button data-act="dupProject">⧉ Dupliquer</button><button data-act="exportMaterialCSV">⇩ Matériel CSV</button><button class="primary" data-act="exportProjectPDF">⇩ Dossier PDF équipes</button></div></div>
   ${p.sale ? `<div class="alert">💼 <b>Projet de vente / étude</b> : aucun stock n'est réservé. Vous pouvez utiliser des dalles hors catalogue pour les rendus.</div>` : sh.length ? `<div class="alert bad"><b>⚠ Stock insuffisant sur la période :</b><br>${sh.map((s) => `${esc(s.prod.name)} : besoin ${s.need}, disponible ${Math.max(0, s.free)} → <b>manque ${s.missing}${panelM2(s.prod) ? ' (' + m2txt(s.prod, s.missing) + ')' : ''}</b>${s.others.length ? ` <span class="tiny">(déjà sorti sur : ${s.others.map((o) => esc(o.p.name) + ' ×' + o.q).join(', ')})</span>` : ''}`).join('<br>')}</div>`
     : p.start ? `<div class="alert ok">✔ Tout le matériel est disponible sur la période.</div>` : `<div class="alert">Renseignez les dates de sortie et de retour pour vérifier le stock.</div>`}
+  ${projectBizHTML(p)}
   <div class="row" style="justify-content:space-between;margin:22px 0 12px"><h2 style="margin:0">Écrans</h2>${p.screens.length > 1 ? '<button class="sm" data-act="openScene" style="margin-left:12px">🎬 Vue 3D de l\'ensemble</button>' : ''}
     <div class="row">${dalleProducts.length ? '' : '<span class="small muted">Ajoutez d\'abord une dalle au catalogue, ou cochez « Projet de vente / étude » pour utiliser une dalle hors catalogue.</span>'}<button data-act="addBoarding" ${dalleProducts.length ? '' : 'disabled'} title="Panneaux LED bord terrain répartis en zones">＋ Boarding</button><button data-act="addDeco" ${dalleProducts.length ? '' : 'disabled'} title="Main stage + totems… gérés comme un seul écran dans le mapping">＋ Écran déstructuré</button><button data-act="addArch" ${dalleProducts.length ? '' : 'disabled'}>＋ Arche</button><button class="primary" data-act="addScreen" ${dalleProducts.length ? '' : 'disabled'}>＋ Ajouter un écran</button></div></div>
   ${p.screens.length ? `<div class="grid g4">${p.screens.map((s) => { const g = screenGeometry(s); const prod = getProduct(s.productId);
@@ -6198,7 +6799,6 @@ function vProject() {
   ${p.screens.length ? `<div class="card" style="margin-top:16px"><h3>Estimation câblage (tous écrans)</h3><div class="grid g4">${(() => { const t = p.screens.map(cableEstimate).reduce((a, c) => ({ powerIn: a.powerIn + c.powerIn, powerJumpers: a.powerJumpers + c.powerJumpers, dataIn: a.dataIn + c.dataIn, dataJumpers: a.dataJumpers + c.dataJumpers }), { powerIn: 0, powerJumpers: 0, dataIn: 0, dataJumpers: 0 });
       return `<div><span class="muted small">Arrivées 16A</span><h2>${t.powerIn}</h2></div><div><span class="muted small">Cordons power link</span><h2>${t.powerJumpers}</h2></div><div><span class="muted small">Départs data (ports)</span><h2>${t.dataIn}</h2></div><div><span class="muted small">Cordons data dalle→dalle</span><h2>${t.dataJumpers}</h2></div>`; })()}</div></div>` : ''}
   ${crewSection(p)}${fleetSection(p)}
-  ${p.notes ? `<div class="card" style="margin-top:16px"><h3>Notes</h3><div style="white-space:pre-wrap">${esc(p.notes)}</div></div>` : ''}
   <div style="margin-top:30px"><button class="danger" data-act="delProject">Supprimer ce projet</button></div>`;
 }
 
@@ -6390,7 +6990,7 @@ function vSettings() {
     <label class="f">Couleur pixel map 1<input type="color" data-set="pixColor1" value="${st.pixColor1}"></label><label class="f">Couleur pixel map 2<input type="color" data-set="pixColor2" value="${st.pixColor2}"></label>
     <label class="f">Vues dans les PDF<select data-set="pdfView"><option value="face" ${st.pdfView === 'face' ? 'selected' : ''}>Vue de face</option><option value="dos" ${st.pdfView === 'dos' ? 'selected' : ''}>Vue de dos</option><option value="both" ${st.pdfView !== 'face' && st.pdfView !== 'dos' ? 'selected' : ''}>Face + dos</option></select></label>
     <label class="f">Fond des PDF<select data-set="pdfLight"><option value="1" ${st.pdfLight !== false ? 'selected' : ''}>Blanc (impression)</option><option value="0" ${st.pdfLight === false ? 'selected' : ''}>Sombre</option></select></label></div>
-    <label class="row small" style="margin-top:14px;gap:8px"><input type="checkbox" data-set-chk="reserveDevis" ${st.reserveDevis ? 'checked' : ''}>Les devis / options réservent le stock</label></div>
+    <label class="row small" style="margin-top:14px;gap:8px"><input type="checkbox" data-set-chk="reserveDevis" ${st.reserveDevis ? 'checked' : ''}>Les projets en « Option » réservent le stock (les « Concept » ne réservent rien)</label></div>
   ${updateCardHTML()}
   <div class="card"><h3>Données & sauvegardes</h3>
     <div class="small muted">Fichier de données</div><div style="word-break:break-all;margin:4px 0 14px"><code>${esc(Store.path)}</code></div>
@@ -6474,7 +7074,7 @@ const actions = {
   saveProduct() {
     const p = ui.edit; readForm('[data-pf]', p, 'pf');
     if (!p.ref || !p.name) return toast('Référence et désignation obligatoires', 'warn');
-    ['stock', 'pitch', 'widthMm', 'heightMm', 'depthMm', 'pxW', 'pxH', 'weightKg', 'volumeM3', 'powerMax', 'powerAvg', 'maxChain', 'ports', 'pxPerPort'].forEach((k) => { if (p[k] !== undefined) p[k] = num(p[k]); });
+    ['stock', 'pitch', 'widthMm', 'heightMm', 'depthMm', 'pxW', 'pxH', 'weightKg', 'volumeM3', 'powerMax', 'powerAvg', 'maxChain', 'ports', 'pxPerPort', 'priceDay', 'priceSale', 'costDay', 'costBuy'].forEach((k) => { if (p[k] !== undefined && p[k] !== '') p[k] = num(p[k]); });
     const isNew = p._new; delete p._new;
     if (isNew) db().products.push(p); else { const i = db().products.findIndex((x) => x.id === p.id); db().products[i] = p; }
     Store.save(); closeModal(); render(); toast(isNew ? 'Référence ajoutée au catalogue ✨' : 'Référence mise à jour');
@@ -6487,13 +7087,14 @@ const actions = {
   },
   closeModal,
   setCat(el) { ui.cat = el.dataset.v; render(); },
-  newProject() { ui.edit = { _new: true, id: uid('prj'), name: '', client: '', venue: '', start: todayISO(), end: addDays(todayISO(), 3), status: 'confirme', color: PROJECT_COLORS[db().projects.length % PROJECT_COLORS.length], notes: '', screens: [], extras: [], crew: [], fleet: [], crewNeeded: 0 }; openModal(projectForm(ui.edit)); },
+  newProject() { ui.edit = { _new: true, id: uid('prj'), name: '', client: '', venue: '', start: todayISO(), end: addDays(todayISO(), 3), status: 'concept', color: PROJECT_COLORS[db().projects.length % PROJECT_COLORS.length], notes: '', notesList: [], timings: [], screens: [], extras: [], crew: [], fleet: [], crewNeeded: 0 }; openModal(projectForm(ui.edit)); },
   editProjectInfo() { ui.edit = deepClone(curProject()); openModal(projectForm(ui.edit)); },
   saveProject() {
-    const p = ui.edit; readForm('[data-jf]', p, 'jf'); p.sale = !!(document.getElementById('pjSale') || {}).checked || p.cat === 'vente'; if (p.sale && !p.cat) p.cat = 'vente'; if (!p.name) return toast('Donnez un nom au projet', 'warn');
+    const p = ui.edit; readProjectModal(); if (!p.clientId) delete p.clientId; else { const c = getClient(p.clientId); if (c) p.client = clientName(c); } p.notesList = p.notesList.filter((n) => (n.text || '').trim()); p.notes = p.notesList.filter((n) => n.internal).map((n) => n.text).join('\n\n'); p.sale = p.sale || p.cat === 'vente'; if (p.sale && !p.cat) p.cat = 'vente'; if (!p.name) return toast('Donnez un nom au projet', 'warn');
     if (p.end && p.start && p.end < p.start) return toast('La date de retour est avant la date de sortie', 'warn');
     const isNew = p._new; delete p._new;
-    if (isNew) db().projects.push(p); else { const i = db().projects.findIndex((x) => x.id === p.id); db().projects[i] = p; }
+    if (p.venueAddr && p.venueAddr.address) { const rm = p.roadmap; if (rm && !rm.address) rm.address = [p.venueAddr.address, [p.venueAddr.zip, p.venueAddr.city].filter(Boolean).join(' ')].join('\n'); }
+    if (isNew) db().projects.push(p); else { const i = db().projects.findIndex((x) => x.id === p.id); db().projects[i] = p; if (p.quote) quoteSync(p, true); }
     Store.save(); closeModal(); go('project', { projectId: p.id }); if (isNew) { confetti(); toast('Projet créé — que le show commence ! 🎉'); }
   },
   openProject(el) { go('project', { projectId: el.dataset.id }); },
@@ -6613,7 +7214,7 @@ const actions = {
 };
 const csvCell = (v) => { const s = String(v == null ? '' : v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 function parseCSVLine(l, sep) { const out = []; let cur = '', q = false; for (let i = 0; i < l.length; i++) { const c = l[i]; if (q) { if (c === '"' && l[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') q = false; else cur += c; } else if (c === '"') q = true; else if (c === sep) { out.push(cur); cur = ''; } else cur += c; } out.push(cur); return out; }
-function readForm(sel, obj, key) { document.querySelectorAll(sel).forEach((el) => { obj[el.dataset[key]] = el.value; }); }
+function readForm(sel, obj, key) { document.querySelectorAll(sel).forEach((el) => { if (el.type === 'radio' && !el.checked) return; obj[el.dataset[key]] = el.value; }); }
 
 async function exportPlanPNG(kind, rear) {
   const s = curScreen(); const svg = planSVG(s, kind, { rear, export: true, project: curProject(), light: ui.printLight });
@@ -6680,7 +7281,7 @@ function exportPDF(p, screens) {
 
 /* =====================================================================
    ÉVÉNEMENTS GLOBAUX
-   ===================================================================== */Object.assign(actions, teamActions, replyActions, sceneActions, boardActions, boardMapActions, visualsActions, decoActions, linkActions, archActions, venueActions, prodFileActions, customActions, espaceActions, journalRecoverActions, updateActions, { async moveDataLocal() { try { const r = await window.desktop.moveData(Store.serialize()); Store.path = r.path; Store.onedrive = false; document.getElementById('dataPath').textContent = r.path; closeModal(); await Store.saveNow(); render(); toast('Données déplacées sur ce PC ✔ ' + r.dir); } catch (e) { toast('Déplacement impossible : ' + e.message, 'bad'); } } }, roadmapActions, calActions, pagesActions, accountActions, syncActions);
+   ===================================================================== */Object.assign(actions, clientActions, devisActions, { projNewClient() { readProjectModal(); ui.projDraft = ui.edit; clientActions.clientNew({ dataset: { back: 'project' } }); } }, teamActions, replyActions, sceneActions, boardActions, boardMapActions, visualsActions, decoActions, linkActions, archActions, venueActions, prodFileActions, customActions, espaceActions, journalRecoverActions, updateActions, { async moveDataLocal() { try { const r = await window.desktop.moveData(Store.serialize()); Store.path = r.path; Store.onedrive = false; document.getElementById('dataPath').textContent = r.path; closeModal(); await Store.saveNow(); render(); toast('Données déplacées sur ce PC ✔ ' + r.dir); } catch (e) { toast('Déplacement impossible : ' + e.message, 'bad'); } } }, roadmapActions, calActions, pagesActions, accountActions, syncActions);
 
 function bindEvents() {
   document.addEventListener('click', (e) => {
@@ -6694,11 +7295,14 @@ function bindEvents() {
   document.addEventListener('input', (e) => {
     const t = e.target;
     if (t.dataset.pf && ui.edit && document.getElementById('m2info')) { const tmp = Object.assign({}, ui.edit); readForm('[data-pf]', tmp, 'pf'); document.getElementById('m2info').innerHTML = m2Info(tmp); }
+    if (t.dataset.ui === 'clientSearch') { ui.clientSearch = t.value; const pos = t.selectionStart; render(); const n = document.querySelector('[data-ui=clientSearch]'); n.focus(); n.setSelectionRange(pos, pos); return; }
     if (t.dataset.ui === 'teamSearch') { ui.teamSearch = t.value; const pos = t.selectionStart; render(); const n = document.querySelector('[data-ui=teamSearch]'); n.focus(); n.setSelectionRange(pos, pos); return; }
     if (t.dataset.ui === 'search') { ui.search = t.value; const pos = t.selectionStart; render(); const n = document.querySelector('[data-ui=search]'); n.focus(); n.setSelectionRange(pos, pos); }
   });
   document.addEventListener('change', (e) => {
     const t = e.target; const s = curScreen();
+    if (clientsChange(t)) return;
+    if (devisChange(t)) return;
     if (teamChange(t)) return;
     if (sceneChange(t)) return;
     if (decoChange(t)) return;
