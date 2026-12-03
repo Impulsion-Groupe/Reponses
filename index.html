@@ -198,6 +198,76 @@ function runEspace(X) { ESP = X;
   h += '<div class="e-foot">Mis à jour ' + (d.updatedAt ? new Date(d.updatedAt).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '') + '</div>';
   app.innerHTML = h;
 }
+/* ---------- Photos et tickets depuis l'espace technicien (v4.2) ---------- */
+var UPCAT = [['ecran', '🖥️ Écran'], ['boarding', '🏟️ Boarding'], ['arche', '🌈 Arche'], ['destructure', '🧩 Déstructuré'], ['autre', '📷 Autres']];
+var TKCAT = [['carburant', '⛽ Carburant'], ['peage', '🛣️ Péage'], ['parking', '🅿️ Parking'], ['repas', '🍽️ Repas'], ['hotel', '🏨 Hôtel'], ['materiel', '🔧 Matériel'], ['autre', '🧾 Autre']];
+var UP = { kind: '', pid: '', proj: '', cat: '', files: [], busy: false };
+var _espaceCard = espaceCard;
+espaceCard = function (it) {
+  var h = _espaceCard(it); if (it.status !== 'valide' || !it.pid) return h;
+  var b = '<div class="e-btns"><a class="e-b" href="#" data-up="photo" data-pid="' + esc2(it.pid) + '" data-proj="' + esc2(it.project) + '">📷 Envoyer des photos</a><a class="e-b" href="#" data-up="ticket" data-pid="' + esc2(it.pid) + '" data-proj="' + esc2(it.project) + '">🧾 Ajouter un ticket</a></div>';
+  return h.replace(/<\/div>$/, b + '</div>');
+};
+var _runEspace = runEspace;
+runEspace = function (X) {
+  _runEspace(X); var app = document.getElementById('app'); var bar = document.createElement('div');
+  bar.innerHTML = '<div class="e-btns" style="margin:0 0 12px"><a class="e-b" href="#" data-up="ticket" data-pid="" data-proj="">🧾 Ticket hors projet (frais du quotidien)</a></div>';
+  var first = app.querySelector('.e-h'); if (first && first.nextSibling) app.insertBefore(bar, first.nextSibling); else app.appendChild(bar);
+};
+document.addEventListener('click', function (e) {
+  var a = e.target.closest && e.target.closest('[data-up]'); if (a) { e.preventDefault(); upOpen(a.getAttribute('data-up'), a.getAttribute('data-pid'), a.getAttribute('data-proj')); return; }
+  var c = e.target.closest && e.target.closest('[data-upcat]'); if (c) { upKeep(); UP.cat = c.getAttribute('data-upcat'); if (UP.kind === 'ticket') UP.upVat = UP.cat === 'repas' ? '10' : '20'; upDraw(true); }
+});
+function upOpen(kind, pid, proj) { UP = { kind: kind, pid: pid || '', proj: proj || '', cat: kind === 'photo' ? 'ecran' : 'carburant', files: [], busy: false, msg: '' }; upDraw(); }
+function upClose() { var o = document.getElementById('upOv'); if (o) o.remove(); }
+function upKeep() { ['upAmt', 'upVat', 'upDate', 'upLabel', 'upPayer', 'upNote'].forEach(function (k) { var el = document.getElementById(k); if (el) UP[k] = el.value; }); }
+function upDraw(noKeep) {
+  if (!noKeep) upKeep(); var o = document.getElementById('upOv'); if (!o) { o = document.createElement('div'); o.id = 'upOv'; o.setAttribute('style', 'position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.7);overflow:auto;padding:14px'); document.body.appendChild(o); }
+  var isP = UP.kind === 'photo'; var cats = isP ? UPCAT : TKCAT; var t0 = new Date(); t0.setMinutes(t0.getMinutes() - t0.getTimezoneOffset());
+  var h = '<div class="e-card" style="max-width:520px;margin:10px auto;border-left-color:#19a6cc"><div class="e-t">' + (isP ? '📷 Photos' : '🧾 Ticket') + '</div><div class="e-l" style="color:#8ba2ae">' + (UP.proj ? esc2(UP.proj) : 'Hors projet (frais du quotidien)') + '</div>';
+  if (UP.msg) h += '<div class="e-ok">' + UP.msg + '</div>';
+  h += '<div class="e-l" style="margin-top:10px">' + (isP ? 'Type d’installation' : 'Catégorie') + '</div><div class="e-chips">' + cats.map(function (c) { return '<button class="e-chip" data-upcat="' + c[0] + '" style="cursor:pointer;' + (UP.cat === c[0] ? 'background:#19a6cc;color:#06131a;border-color:#19a6cc' : 'background:#16222a;color:#e9f0f3;border-color:#2f4552') + '">' + c[1] + '</button>'; }).join('') + '</div>';
+  h += '<label class="e-b" style="display:block;margin-top:12px;cursor:pointer">' + (isP ? '📸 Prendre / choisir des photos' : '📸 Photo du ticket') + '<input type="file" accept="image/*" ' + (isP ? 'multiple' : '') + ' id="upFiles" style="display:none"></label>';
+  if (UP.files.length) h += '<div class="e-l" style="color:#3ccf8e">✔ ' + UP.files.length + ' image(s) prête(s)</div>';
+  if (!isP) {
+    var inp = 'width:100%;box-sizing:border-box;background:#0c1418;border:1px solid #2f4552;color:#e9f0f3;border-radius:10px;padding:11px;font-size:16px;margin-top:4px';
+    h += '<div class="e-l">Montant TTC (€) *</div><input id="upAmt" type="text" inputmode="decimal" placeholder="0,00" style="' + inp + '" value="' + esc2(UP.upAmt || '') + '">';
+    h += '<div class="e-l">TVA</div><select id="upVat" style="' + inp + '">' + [['20', '20 %'], ['10', '10 %'], ['5.5', '5,5 %'], ['0', 'Sans TVA']].map(function (v) { return '<option value="' + v[0] + '"' + ((UP.upVat || (UP.cat === 'repas' ? '10' : '20')) === v[0] ? ' selected' : '') + '>' + v[1] + '</option>'; }).join('') + '</select>';
+    h += '<div class="e-l">Date</div><input id="upDate" type="date" style="' + inp + '" value="' + esc2(UP.upDate || t0.toISOString().slice(0, 10)) + '">';
+    h += '<div class="e-l">Payé avec</div><select id="upPayer" style="' + inp + '"><option value="tech"' + (UP.upPayer === 'societe' ? '' : ' selected') + '>Mon argent (à me rembourser)</option><option value="societe"' + (UP.upPayer === 'societe' ? ' selected' : '') + '>Carte / compte de la société</option></select>';
+    h += '<div class="e-l">Note</div><input id="upNote" style="' + inp + '" value="' + esc2(UP.upNote || '') + '" placeholder="ex. plein camion retour">';
+  }
+  h += '<div class="e-btns"><button class="e-b go" id="upGo" onclick="upSend()" ' + (UP.busy ? 'disabled' : '') + '>' + (UP.busy ? 'Envoi…' : 'Envoyer') + '</button><button class="e-b" onclick="upClose()">Fermer</button></div></div>';
+  o.innerHTML = h;
+  document.getElementById('upFiles').onchange = function (ev) { UP.files = Array.prototype.slice.call(ev.target.files || []); upDraw(); };
+}
+function upShrink(file) {
+  return new Promise(function (res, rej) {
+    var fr = new FileReader(); fr.onerror = rej; fr.onload = function () {
+      var im = new Image(); im.onerror = rej; im.onload = function () {
+        var k = Math.min(1, 1800 / Math.max(im.naturalWidth, im.naturalHeight)); var c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', 0.82).split(',')[1]);
+      }; im.src = fr.result;
+    }; fr.readAsDataURL(file);
+  });
+}
+function upSend() {
+  upKeep(); var isP = UP.kind === 'photo';
+  if (isP && !UP.files.length) { alert('Choisissez au moins une photo.'); return; }
+  if (!isP && !(Number(String(UP.upAmt || '').replace(',', '.')) > 0)) { alert('Indiquez le montant du ticket.'); return; }
+  UP.busy = true; upDraw(); var files = UP.files.slice(); var n = 0;
+  var one = function () {
+    var f = files.shift();
+    var payload = { action: 'techup', e: E, pid: UP.pid, kind: UP.kind, cat: UP.cat, mime: 'image/jpeg', name: (isP ? UP.cat : 'ticket-' + UP.cat) + '-' + Date.now() + '.jpg' };
+    if (!isP) { payload.amount = Number(String(UP.upAmt).replace(',', '.')); payload.vat = UP.upVat || '20'; payload.date = UP.upDate; payload.payer = UP.upPayer || 'tech'; payload.note = UP.upNote || ''; payload.label = (TKCAT.filter(function (c) { return c[0] === UP.cat; })[0] || ['', ''])[1]; }
+    return (f ? upShrink(f) : Promise.resolve('')).then(function (b64) { payload.b64 = b64; return post(payload); }).then(function (j) {
+      if (!j || !j.ok) throw new Error((j && j.error) || 'Erreur'); n++; if (files.length) return one();
+    });
+  };
+  one().then(function () { UP = { kind: UP.kind, pid: UP.pid, proj: UP.proj, cat: UP.cat, files: [], busy: false, msg: isP ? '✔ ' + n + ' photo(s) envoyée(s), merci !' : '✔ Ticket envoyé, merci !' }; upDraw(); })
+    .catch(function (e) { UP.busy = false; upDraw(); alert('Pas envoyé : ' + ((e && e.message) || e)); });
+}
+
 function runReply(D) {
 
 var app = document.getElementById('app');
@@ -470,8 +540,8 @@ function fit3() { var fr = document.getElementById('docf'); if (!fr) return; var
 function draw3() {
   if (!D) { app.innerHTML = '<div class="d-hero" style="text-align:center;padding:40px 10px"><div style="font-size:48px">🤔</div>Ce document n’est pas (ou plus) disponible.<br><span class="d-muted">Contactez ' + e3(X.company) + '.</span></div>'; return; }
   var isQ = D.kind === 'devis'; var expired = isQ && D.validUntil && D.validUntil < new Date().toISOString().slice(0, 10);
-  var h = '<div class="d-hero"><div class="d-muted">' + e3(D.company || X.company) + (D.clientName ? ' · pour ' + e3(D.clientName) : '') + '</div><h1>' + e3(D.label || (isQ ? 'Devis' : 'Facture')) + ' N° ' + e3(D.number) + '</h1>';
-  h += '<div>' + e3(D.title || '') + '</div><div class="d-amt">' + m3(D.ttc) + ' <span class="d-muted" style="font-size:14px;font-weight:400">TTC</span></div>';
+  var h = '<div class="d-hero"><div class="d-muted">' + e3(D.company || X.company) + (D.clientName ? ' · pour ' + e3(D.clientName) : '') + '</div><h1>' + e3(D.label || (isQ ? 'Devis' : 'Facture')) + (D.number ? ' N° ' + e3(D.number) : '') + '</h1>';
+  h += '<div>' + e3(D.title || '') + '</div>' + (D.ttc != null ? '<div class="d-amt">' + m3(D.ttc) + ' <span class="d-muted" style="font-size:14px;font-weight:400">TTC</span></div>' : '');
   if (isQ && D.validUntil) h += '<div class="d-muted">Valable jusqu’au ' + f3(D.validUntil) + '</div>';
   if (!isQ && D.due) h += '<div class="d-muted">À régler avant le ' + f3(D.due) + '</div>';
   if (REP) h += '<div class="d-st" style="background:' + (REP.decision === 'accepte' ? '#3ccf8e;color:#04150d' : '#ff5d6c;color:#fff') + '">' + (REP.decision === 'accepte' ? '✅ Accepté' : '❌ Refusé') + ' le ' + new Date(REP.at).toLocaleDateString('fr-FR') + (REP.name ? ' par ' + e3(REP.name) : '') + '</div>';
