@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><meta name="format-detection" content="telephone=no"><title>Impulsion Groupe</title>
+<meta name="robots" content="noindex"><meta name="format-detection" content="telephone=no"><title>IMPULSION 54</title>
 <meta name="theme-color" content="#0a1014"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Mes bookings">
 <link rel="apple-touch-icon" href="icon-192.png"><link rel="icon" href="icon-192.png">
@@ -84,12 +84,25 @@ img.scene{width:100%;border-radius:10px;margin-top:6px}
 .v3.full .v3c{flex:1;height:auto;max-height:none;min-height:0}
 .done-box{text-align:center;padding:40px 10px}
 </style>
+<style id="css-d" media="not all">body{margin:0;background:#0a1014;color:#e9f0f3;font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif}.wrap{max-width:900px;margin:0 auto;padding:16px}
+.brand{font-size:13px;letter-spacing:.3em;text-transform:uppercase;color:#19a6cc;text-align:center;margin-top:6px}.leds{display:none}.sub{text-align:center;color:#8ba2ae;font-size:12px;letter-spacing:.25em;margin:4px 0 14px}
+.d-hero{background:linear-gradient(135deg,#0f3646,#111a20);border:1px solid #233540;border-radius:16px;padding:16px;margin-bottom:12px}
+.d-hero h1{font-size:22px;margin:2px 0 6px}.d-muted{color:#8ba2ae;font-size:13px}.d-amt{font-size:26px;font-weight:800;margin-top:6px}
+.d-st{display:inline-block;border-radius:20px;padding:4px 10px;font-size:13px;font-weight:700;margin-top:8px}
+.d-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.d-b{flex:1 1 180px;text-align:center;border:none;border-radius:12px;padding:13px 12px;font-weight:700;font-size:15px;cursor:pointer;text-decoration:none;font-family:inherit}
+.d-b.go{background:#3ccf8e;color:#04150d}.d-b.no{background:#16222a;color:#e9f0f3;border:1px solid #2f4552}.d-b.pr{background:#19a6cc;color:#00222e}
+.d-paper{background:#fff;border-radius:10px;overflow:hidden;margin-top:12px}.d-paper iframe{border:0;display:block;width:820px;transform-origin:0 0}
+.d-card{background:#111a20;border:1px solid #233540;border-radius:14px;padding:14px;margin-top:12px}.d-card label{display:block;font-size:13px;color:#8ba2ae;margin:10px 0 4px}
+.d-card input[type=text],.d-card textarea{width:100%;box-sizing:border-box;background:#0c1418;border:1px solid #2f4552;color:#e9f0f3;border-radius:10px;padding:11px;font-size:16px;font-family:inherit}
+.d-chk{display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:14px;line-height:1.4}.d-chk input{width:22px;height:22px;flex:none;accent-color:#3ccf8e}
+.d-ok{background:rgba(60,207,142,.12);border:1px solid rgba(60,207,142,.45);border-radius:12px;padding:12px;margin-top:12px}.d-bad{background:rgba(255,93,108,.12);border:1px solid rgba(255,93,108,.45);border-radius:12px;padding:12px;margin-top:12px}
+</style>
 </head><body><div class="wrap">
-<div class="brand">Impulsion Groupe</div><div class="leds"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="sub" id="sub"></div>
+<div class="brand">IMPULSION 54</div><div class="leds"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="sub" id="sub"></div>
 <div id="app"><div class="loading">Chargement…</div></div></div>
 <script>
-var API = "https://script.google.com/macros/s/AKfycbxmEdD-e3bTMs6VYYKWRl9Ffrp4vaEMMl0WfU3r8b5n1K6b9aOLBbUwp9qXbN-tk0V5/exec"; var COMPANY = "Impulsion Groupe";
-var QS = new URLSearchParams(location.search); var T = QS.get('t'), F = QS.get('f'), E = QS.get('e');
+var API = "https://script.google.com/macros/s/AKfycbxmEdD-e3bTMs6VYYKWRl9Ffrp4vaEMMl0WfU3r8b5n1K6b9aOLBbUwp9qXbN-tk0V5/exec"; var COMPANY = "IMPULSION 54";
+var QS = new URLSearchParams(location.search); var T = QS.get('t'), F = QS.get('f'), E = QS.get('e'), DD = QS.get('d');
 function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (x) { return null; } }
 if (E && /^[a-z0-9]{8,40}$/.test(E)) ls('ip-espace', E); else if (!T && !F && QS.has('espace')) E = ls('ip-espace');
 if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (x) {} }
@@ -441,6 +454,53 @@ else {
   });
 }
 }
+function runDoc(X) {
+ var app = document.getElementById('app');
+function e3(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function m3(v) { return Number(v || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'; }
+function f3(s) { return s ? new Date(s + 'T00:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : ''; }
+var D = X.d, REP = X.rep, MODE = '';
+function send3(obj, ok, ko) {
+  if (typeof post === 'function') post(obj).then(function (j) { if (j && j.ok) ok(j); else ko(new Error((j && j.error) || 'Erreur')); }).catch(ko);
+  else google.script.run.withSuccessHandler(ok).withFailureHandler(ko).qreplyRun(obj);
+}
+function fit3() { var fr = document.getElementById('docf'); if (!fr) return; var box = fr.parentNode; var k = Math.min(1, box.clientWidth / 820);
+  try { var h = fr.contentWindow.document.documentElement.scrollHeight; fr.style.height = h + 'px'; box.style.height = Math.ceil(h * k) + 'px'; } catch (e) { fr.style.height = '1200px'; box.style.height = Math.ceil(1200 * k) + 'px'; }
+  fr.style.transform = 'scale(' + k + ')'; }
+function draw3() {
+  if (!D) { app.innerHTML = '<div class="d-hero" style="text-align:center;padding:40px 10px"><div style="font-size:48px">🤔</div>Ce document n’est pas (ou plus) disponible.<br><span class="d-muted">Contactez ' + e3(X.company) + '.</span></div>'; return; }
+  var isQ = D.kind === 'devis'; var expired = isQ && D.validUntil && D.validUntil < new Date().toISOString().slice(0, 10);
+  var h = '<div class="d-hero"><div class="d-muted">' + e3(D.company || X.company) + (D.clientName ? ' · pour ' + e3(D.clientName) : '') + '</div><h1>' + e3(D.label || (isQ ? 'Devis' : 'Facture')) + ' N° ' + e3(D.number) + '</h1>';
+  h += '<div>' + e3(D.title || '') + '</div><div class="d-amt">' + m3(D.ttc) + ' <span class="d-muted" style="font-size:14px;font-weight:400">TTC</span></div>';
+  if (isQ && D.validUntil) h += '<div class="d-muted">Valable jusqu’au ' + f3(D.validUntil) + '</div>';
+  if (!isQ && D.due) h += '<div class="d-muted">À régler avant le ' + f3(D.due) + '</div>';
+  if (REP) h += '<div class="d-st" style="background:' + (REP.decision === 'accepte' ? '#3ccf8e;color:#04150d' : '#ff5d6c;color:#fff') + '">' + (REP.decision === 'accepte' ? '✅ Accepté' : '❌ Refusé') + ' le ' + new Date(REP.at).toLocaleDateString('fr-FR') + (REP.name ? ' par ' + e3(REP.name) : '') + '</div>';
+  h += '<div class="d-btns"><button class="d-b pr" onclick="print3()">⇩ Télécharger / imprimer (PDF)</button></div></div>';
+  if (isQ && D.allowReply && !REP && !expired) {
+    if (MODE === 'ok') h += '<div class="d-ok">✅ Merci ! Votre accord a bien été transmis à ' + e3(D.company || X.company) + '.</div>';
+    else if (MODE === 'no') h += '<div class="d-bad">Votre réponse a bien été transmise. Nous revenons vers vous.</div>';
+    else h += '<div class="d-card"><b style="font-size:17px">Valider ce devis en ligne</b><div class="d-muted" style="margin-top:4px">Lisez le devis ci-dessous, puis indiquez votre nom pour donner votre accord.</div>'
+      + '<label>Nom et prénom *</label><input type="text" id="qn" autocomplete="name"><label>Fonction / société</label><input type="text" id="qr" value="' + e3(D.clientName || '') + '">'
+      + '<label>Commentaire (facultatif)</label><textarea id="qc" rows="2"></textarea>'
+      + '<div class="d-chk"><input type="checkbox" id="qk"><span>Bon pour accord : j’accepte le devis N° ' + e3(D.number) + ' d’un montant de ' + m3(D.ttc) + ' TTC et ses conditions de règlement.</span></div>'
+      + '<div class="d-btns"><button class="d-b go" id="qgo" onclick="rep3(1)">✅ J’accepte le devis</button><button class="d-b no" onclick="rep3(0)">Refuser</button></div></div>';
+  } else if (isQ && expired && !REP) h += '<div class="d-bad">Ce devis a expiré le ' + f3(D.validUntil) + ' : contactez-nous pour une mise à jour.</div>';
+  h += '<div class="d-paper"><iframe id="docf" title="Document"></iframe></div>';
+  app.innerHTML = h; var fr = document.getElementById('docf'); fr.onload = fit3; fr.srcdoc = D.html || '';
+}
+function print3() { var fr = document.getElementById('docf'); try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { var w = window.open('', '_blank'); w.document.write(D.html); w.document.close(); setTimeout(function () { w.print(); }, 600); } }
+function rep3(yes) {
+  var n = (document.getElementById('qn') || {}).value || ''; var c = (document.getElementById('qc') || {}).value || '';
+  if (yes && !n.trim()) { alert('Indiquez votre nom.'); return; }
+  if (yes && !document.getElementById('qk').checked) { alert('Cochez la case « Bon pour accord ».'); return; }
+  if (!yes && !confirm('Refuser ce devis ?')) return;
+  var b = document.getElementById('qgo'); if (b) { b.disabled = true; b.textContent = 'Envoi…'; }
+  send3({ action: 'qreply', t: X.t, decision: yes ? 'accepte' : 'refuse', name: n, role: (document.getElementById('qr') || {}).value || '', comment: c }, function () {
+    REP = { at: Date.now(), decision: yes ? 'accepte' : 'refuse', name: n }; MODE = yes ? 'ok' : 'no'; draw3(); MODE = ''; }, function (err) { alert('Oups : ' + ((err && err.message) || err)); if (b) { b.disabled = false; b.textContent = '✅ J’accepte le devis'; } });
+}
+window.print3 = print3; window.rep3 = rep3;
+window.addEventListener('resize', fit3); draw3();
+}
 setBrand(COMPANY);
 if (T) {
   useCss('css-r');
@@ -454,6 +514,9 @@ if (T) {
   var pInd = api({ action: 'indget', e: E }).then(function (j) { if (!j || !j.ok) { IND.ok = false; return; } if (j.ind) { IND.days = j.ind.days || []; IND.note = j.ind.note || ''; IND.got = true; } }).catch(function () { IND.ok = false; });
   api({ action: 'fdr', f: E }).then(function (j) { if (!j || !j.ok) throw new Error((j && j.error) || 'Erreur'); if (!j.d || j.d.kind !== 'espace') throw new Error('Cet espace n\'existe plus : demandez un nouveau lien.'); setBrand(j.d.company || j.company);
     return pInd.then(function () { if (!IND.got && j.d.indispo) { IND.days = j.d.indispo.days || []; IND.note = j.d.indispo.note || ''; } runEspace({ d: j.d }); }); }).catch(fail);
+} else if (DD) {
+  useCss('css-d'); document.getElementById('sub').textContent = 'DOCUMENT';
+  api({ action: 'doc', d: DD }).then(function (j) { if (!j || !j.ok) throw new Error((j && j.error) || 'Erreur'); setBrand(j.company); runDoc({ d: j.d, rep: j.rep, t: DD, company: j.company || COMPANY }); }).catch(fail);
 } else if (F) {
   useCss('css-f'); document.getElementById('sub').textContent = 'FEUILLE DE ROUTE';
   api({ action: 'fdr', f: F }).then(function (j) { if (!j || !j.ok) throw new Error((j && j.error) || 'Erreur'); setBrand(j.company); runFdr({ d: j.d, t: F, company: j.company || COMPANY }); }).catch(fail);
