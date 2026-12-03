@@ -1,8 +1,8 @@
 {
  "id": "./?espace=1",
- "name": "Mes bookings — Impulsion Groupe",
+ "name": "Mes bookings — IMPULSION 54",
  "short_name": "Mes bookings",
- "description": "Mes dates et feuilles de route Impulsion Groupe",
+ "description": "Mes dates et feuilles de route IMPULSION 54",
  "start_url": "./?espace=1",
  "scope": "./",
  "display": "standalone",
