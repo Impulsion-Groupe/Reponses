@@ -379,6 +379,9 @@ body.role-compta #nav a:not([data-nav="invoices"]):not([data-nav="accounts"]){di
 .q-grip{cursor:grab;color:var(--muted);user-select:none;width:18px;text-align:center;font-weight:700;letter-spacing:-2px}
 tr.dragging{opacity:.4}tr.drop-before td{box-shadow:inset 0 3px 0 var(--accent)}tr.drop-after td{box-shadow:inset 0 -3px 0 var(--accent)}
 button.on{background:var(--accent);color:#06131a;border-color:var(--accent)}
+body.role-com #nav a:not([data-nav="gallery"]):not([data-nav="accounts"]){display:none}
+.ev-info{font-size:12.5px;color:var(--muted);line-height:1.6}.ev-info.big{font-size:14px}.ev-info div{color:var(--text)}
+.ev-card .ph-strip img{width:92px;height:70px}
 
 </style>
 </head>
@@ -466,7 +469,7 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.3.1';
+const APP_VERSION = '4.4.0';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -5193,7 +5196,7 @@ function userForm(u) {
   return `<h2>${isNew ? 'Nouveau compte' : 'Modifier le compte'}</h2>
   <div class="form" style="grid-template-columns:1fr 1fr">
     <label class="f">Nom affiché<input id="uName" value="${esc(u.name || '')}" placeholder="ex. Marc"></label>
-    <label class="f span2">Accès<select id="uRole"><option value="">Accès complet (production, devis, factures…)</option><option value="compta" ${u.role === 'compta' ? 'selected' : ''}>Comptabilité uniquement : factures, paiements, relances</option></select></label>
+    <label class="f span2">Accès<select id="uRole"><option value="">Accès complet (production, devis, factures…)</option><option value="compta" ${u.role === 'compta' ? 'selected' : ''}>Comptabilité uniquement : factures, paiements, relances</option><option value="com" ${u.role === 'com' ? 'selected' : ''}>Communication uniquement : galerie photos + infos des événements</option></select></label>
     <label class="f">Fonction<input id="uTitle" list="uTitles" value="${esc(u.title || '')}" placeholder="ex. Direction"><datalist id="uTitles">${USER_TITLES.map((t) => `<option value="${esc(t)}">`).join('')}</datalist></label>
   </div>
   <div class="small muted" style="margin-top:12px">Couleur</div>
@@ -5243,7 +5246,7 @@ const accountActions = {
       const role = first ? '' : (document.getElementById('uRole') || {}).value || ''; const u = { id: uid('usr'), name, title, role, color: e.color, pwd: makePwd(p1), createdAt: new Date().toISOString() };
       users().push(u); if (first) { localInfo().userId = u.id; localInfo().remember = true; }
     } else {
-      const u = getUser(e.id); const role = (document.getElementById('uRole') || {}).value || ''; if (role === 'compta' && !users().some((x) => x.id !== u.id && x.role !== 'compta')) return toast('Gardez au moins un compte avec l\'accès complet', 'warn'); Object.assign(u, { name, title, role, color: e.color }); if (noPwd) u.pwd = null; else if (p1) u.pwd = makePwd(p1);
+      const u = getUser(e.id); const role = (document.getElementById('uRole') || {}).value || ''; if (role && !users().some((x) => x.id !== u.id && !x.role)) return toast('Gardez au moins un compte avec l\'accès complet', 'warn'); Object.assign(u, { name, title, role, color: e.color }); if (noPwd) u.pwd = null; else if (p1) u.pwd = makePwd(p1);
     }
     Store.save(); closeModal(); userChip(); render();
     toast(first ? 'Compte créé — vous êtes connecté ✔' : 'Compte enregistré ✔');
@@ -6572,7 +6575,12 @@ const INV_ST = { brouillon: { l: 'Brouillon', c: '#3b82f6' }, attente: { l: 'À 
 const invoices = () => (Store.db.invoices = Store.db.invoices || []);
 const getInvoice = (id) => invoices().find((x) => x.id === id);
 const projInvoices = (p) => invoices().filter((x) => x.projectId === p.id);
-const isCompta = () => { const u = curUser(); return !!(u && u.role === 'compta'); };
+const userRole = () => { const u = curUser(); return (u && u.role) || ''; };
+const isCompta = () => userRole() === 'compta';
+const isCom = () => userRole() === 'com';
+/* Accès restreints : vues autorisées par rôle (la 1re est la page d'accueil du rôle) */
+const ROLE_VIEWS = { compta: ['invoices', 'invoice', 'accounts'], com: ['gallery', 'accounts'] };
+const ROLE_LABEL = { compta: 'Accès comptabilité : factures, paiements et relances', com: 'Accès communication : galerie photos des événements' };
 const invTotals = (inv) => (inv.status === 'emise' && inv.totals ? inv.totals : quoteTotals(inv));
 const invPaid = (inv) => r2((inv.payments || []).reduce((a, x) => a + num(x.amount), 0));
 const invRest = (inv) => r2(invTotals(inv).ttc - invPaid(inv));
@@ -7014,18 +7022,33 @@ setTimeout(() => { upPull().catch(() => {}); setInterval(() => upPull().catch(()
 function photoCard(ph, sel) {
   const p = getProject(ph.projectId); const c = PHOTO_CATS[ph.cat] || PHOTO_CATS.autre;
   return `<div class="ph-card ${sel ? 'on' : ''}" data-act="${ui.phSelect ? 'phToggle' : 'phOpen'}" data-id="${ph.id}"><img loading="lazy" src="${driveImg(ph.fileId, 500)}" alt="">${ui.phSelect ? `<span class="ph-chk">${sel ? '✔' : ''}</span>` : ''}
-    <div class="ph-cap"><b>${c.ic} ${c.l}</b>${p ? ' · ' + esc(p.name) : ''}<div class="tiny muted">${esc(ph.by || '')} · ${new Date(ph.at).toLocaleDateString('fr-FR')}${ph.src === 'tech' ? ' · 📱' : ''}</div></div></div>`;
+    <div class="ph-cap"><b>${c.ic} ${c.l}</b>${p ? ' · ' + esc(p.name) : ''}<div class="tiny muted">${p ? `${projInfo(p).dates}${projInfo(p).lieu ? ' · ' + esc(projInfo(p).lieu) : ''}` : esc(ph.by || '')}</div></div></div>`;
+}
+const EVENT_TYPES = ['Concert', 'Festival', 'Salon / exposition', 'Événement sportif', 'Conférence / séminaire', 'Soirée d\'entreprise', 'Lancement de produit', 'Mariage / privé', 'Spectacle / théâtre', 'Plateau TV', 'Événement public', 'Installation fixe'];
+const projInfo = (p) => { const c = clientOf(p); const va = p.venueAddr || {}; return { client: (c && clientName(c)) || p.client || '', lieu: [p.venue, va.city].filter(Boolean).join(' — '), dates: p.end && p.end !== p.start ? `${fmtDate(p.start)} → ${fmtDate(p.end)}` : fmtDate(p.start), type: p.eventType || '' }; };
+function projInfoHTML(p, big) {
+  const I = projInfo(p);
+  return `<div class="ev-info ${big ? 'big' : ''}">${I.type ? `<span class="tag info">${esc(I.type)}</span> ` : ''}${catOf(p) ? catTag(p) : ''}<div>📅 ${I.dates}</div>${I.lieu ? `<div>📍 ${esc(I.lieu)}</div>` : ''}${I.client ? `<div>🤝 ${esc(I.client)}</div>` : ''}</div>`;
 }
 function vGallery() {
-  const fp = ui.phProj || 'all'; const fc = ui.phCat || 'all'; const sel = new Set(ui.phSel || []);
+  const fp = ui.phProj || 'all'; const fc = ui.phCat || 'all'; const sel = new Set(ui.phSel || []); const mode = fp !== 'all' ? 'all' : (ui.phMode || 'events'); const com = isCom();
   const list = photos().filter((x) => (fp === 'all' || (fp === 'none' ? !x.projectId : x.projectId === fp)) && (fc === 'all' || x.cat === fc)).sort((a, b) => (b.at || '').localeCompare(a.at || ''));
   const projs = Store.db.projects.filter((p) => photos().some((x) => x.projectId === p.id)).sort((a, b) => (b.start || '').localeCompare(a.start || ''));
-  return `<div class="page-head"><div><h1>📷 Galerie</h1><div class="sub">${photos().length} photo(s) · ${projs.length} événement(s) — pour présenter vos réalisations aux clients</div></div>
-    <div class="row"><button data-act="upPullNow" title="Récupérer les envois des techniciens">🔄</button><button data-act="phSelectMode">${ui.phSelect ? '✕ Terminer la sélection' : '☑ Sélectionner'}</button><button class="primary" data-act="phAddModal">＋ Ajouter des photos</button></div></div>
-  <div class="row" style="margin-bottom:12px"><select data-ui-sel="phProj"><option value="all">Tous les événements</option>${projs.map((p) => `<option value="${p.id}" ${fp === p.id ? 'selected' : ''}>${esc(p.name)} (${fmtDate(p.start)})</option>`).join('')}<option value="none" ${fp === 'none' ? 'selected' : ''}>Sans événement</option></select>
+  const cur = fp !== 'all' && fp !== 'none' ? getProject(fp) : null;
+  const evCards = projs.map((p) => { const L = list.filter((x) => x.projectId === p.id); if (!L.length) return ''; return `<div class="card ev-card"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><h3 style="margin:0 0 4px">${esc(p.name)}</h3>${projInfoHTML(p)}</div><button class="sm primary" data-act="phOfProj" data-id="${p.id}">Voir les ${L.length} photo(s) →</button></div>
+      <div class="ph-strip">${L.slice(0, 10).map((x) => `<img loading="lazy" src="${driveImg(x.fileId, 300)}" data-act="phOpen" data-id="${x.id}" title="${esc((PHOTO_CATS[x.cat] || {}).l || '')}">`).join('')}</div>
+      <div class="tiny muted" style="margin-top:6px">${Object.entries(PHOTO_CATS).map(([k, c]) => { const n = L.filter((x) => x.cat === k).length; return n ? `${c.ic} ${c.l} ${n}` : ''; }).filter(Boolean).join(' · ')}</div></div>`; }).join('');
+  const loose = list.filter((x) => !x.projectId).length;
+  return `<div class="page-head"><div><h1>📷 Galerie</h1><div class="sub">${photos().length} photo(s) · ${projs.length} événement(s) — pour présenter vos réalisations</div></div>
+    <div class="row">${com ? '' : '<button data-act="upPullNow" title="Récupérer les envois des techniciens">🔄</button>'}${mode === 'all' ? `<button data-act="phSelectMode">${ui.phSelect ? '✕ Terminer la sélection' : '☑ Sélectionner'}</button>` : ''}<button class="primary" data-act="phAddModal">＋ Ajouter des photos</button></div></div>
+  <div class="row" style="margin-bottom:12px">${fp === 'all' ? `<div class="seg"><button class="${mode === 'events' ? 'on' : ''}" data-act="phMode" data-v="events">🗂 Par événement</button><button class="${mode === 'all' ? 'on' : ''}" data-act="phMode" data-v="all">▦ Toutes les photos</button></div>` : `<button data-act="phBack">← Tous les événements</button>`}
+    <select data-ui-sel="phProj"><option value="all">Tous les événements</option>${projs.map((p) => `<option value="${p.id}" ${fp === p.id ? 'selected' : ''}>${esc(p.name)} (${fmtDate(p.start)})</option>`).join('')}<option value="none" ${fp === 'none' ? 'selected' : ''}>Sans événement</option></select>
     <div class="seg"><button class="${fc === 'all' ? 'on' : ''}" data-act="phCat" data-v="all">Tout</button>${Object.entries(PHOTO_CATS).map(([k, c]) => `<button class="${fc === k ? 'on' : ''}" data-act="phCat" data-v="${k}">${c.ic} ${c.l}</button>`).join('')}</div></div>
-  ${ui.phSelect ? `<div class="card" style="margin-bottom:12px;padding:10px 14px"><div class="row"><b>${sel.size} sélectionnée(s)</b><button class="sm" data-act="phSelAll">Tout sélectionner</button><button class="sm primary" data-act="phToQuote" ${sel.size ? '' : 'disabled'}>📎 Joindre à un devis</button><button class="sm" data-act="phShare" ${sel.size ? '' : 'disabled'}>🔗 Lien de présentation client</button><button class="sm" data-act="phPdf" ${sel.size ? '' : 'disabled'}>⇩ PDF</button><button class="sm ghost danger" data-act="phDel" ${sel.size ? '' : 'disabled'}>✕ Retirer</button></div></div>` : ''}
-  ${list.length ? `<div class="ph-grid">${list.map((x) => photoCard(x, sel.has(x.id))).join('')}</div>` : `<div class="card empty"><div class="e">📷</div>Aucune photo ici. Ajoutez-en depuis le PC ; vos techniciens peuvent aussi en envoyer depuis « Mes bookings ».</div>`}`;
+  ${cur ? `<div class="card" style="margin-bottom:12px"><h2 style="margin:0 0 6px">${esc(cur.name)}</h2>${projInfoHTML(cur, true)}</div>` : ''}
+  ${ui.phSelect && mode === 'all' ? `<div class="card" style="margin-bottom:12px;padding:10px 14px"><div class="row"><b>${sel.size} sélectionnée(s)</b><button class="sm" data-act="phSelAll">Tout sélectionner</button>${com ? '' : `<button class="sm primary" data-act="phToQuote" ${sel.size ? '' : 'disabled'}>📎 Joindre à un devis</button>`}<button class="sm" data-act="phShare" ${sel.size ? '' : 'disabled'}>🔗 Lien de présentation client</button><button class="sm" data-act="phPdf" ${sel.size ? '' : 'disabled'}>⇩ PDF</button>${com ? '' : `<button class="sm ghost danger" data-act="phDel" ${sel.size ? '' : 'disabled'}>✕ Retirer</button>`}</div></div>` : ''}
+  ${!list.length ? `<div class="card empty"><div class="e">📷</div>Aucune photo ici.${com ? '' : ' Ajoutez-en depuis le PC ; vos techniciens peuvent aussi en envoyer depuis « Mes bookings ».'}</div>`
+    : mode === 'events' ? `<div class="grid g2">${evCards}</div>${loose ? `<div class="small muted" style="margin-top:10px"><a data-act="phOfProj" data-id="none">${loose} photo(s) sans événement →</a></div>` : ''}`
+    : `<div class="ph-grid">${list.map((x) => photoCard(x, sel.has(x.id))).join('')}</div>`}`;
 }
 function photosHTML(sel, title) {
   const L = photos().filter((x) => sel.includes(x.id));
@@ -7165,8 +7188,11 @@ const photoActions = {
   phToggle(el) { const s = new Set(ui.phSel || []); s.has(el.dataset.id) ? s.delete(el.dataset.id) : s.add(el.dataset.id); ui.phSel = [...s]; keepY3(); },
   phSelAll() { const fp = ui.phProj || 'all'; const fc = ui.phCat || 'all'; ui.phSel = photos().filter((x) => (fp === 'all' || (fp === 'none' ? !x.projectId : x.projectId === fp)) && (fc === 'all' || x.cat === fc)).map((x) => x.id); keepY3(); },
   phOpen(el) { const x = photos().find((y) => y.id === el.dataset.id); if (!x) return; const p = getProject(x.projectId);
-    openModal(`<img src="${driveImg(x.fileId, 1600)}" style="width:100%;border-radius:10px;background:#000"><div class="row" style="justify-content:space-between;margin-top:10px"><div><b>${(PHOTO_CATS[x.cat] || {}).ic} ${(PHOTO_CATS[x.cat] || {}).l}</b>${p ? ' · ' + esc(p.name) : ''}<div class="tiny muted">${esc(x.by || '')} · ${new Date(x.at).toLocaleString('fr-FR')}</div></div>
-      <div class="row"><select data-phcat="${x.id}">${Object.entries(PHOTO_CATS).map(([k, c]) => `<option value="${k}" ${x.cat === k ? 'selected' : ''}>${c.ic} ${c.l}</option>`).join('')}</select><button data-act="phDrive" data-id="${x.fileId}">Ouvrir dans Drive</button><button data-act="closeModal">Fermer</button></div></div>`); },
+    openModal(`<img src="${driveImg(x.fileId, 1600)}" style="width:100%;border-radius:10px;background:#000"><div class="row" style="justify-content:space-between;margin-top:10px"><div><b>${(PHOTO_CATS[x.cat] || {}).ic} ${(PHOTO_CATS[x.cat] || {}).l}</b>${p ? ' · <b>' + esc(p.name) + '</b>' + projInfoHTML(p) : ''}<div class="tiny muted">Photo : ${esc(x.by || '')} · ${new Date(x.at).toLocaleString('fr-FR')}</div></div>
+      <div class="row"><select data-phcat="${x.id}">${Object.entries(PHOTO_CATS).map(([k, c]) => `<option value="${k}" ${x.cat === k ? 'selected' : ''}>${c.ic} ${c.l}</option>`).join('')}</select><button data-act="phDrive" data-id="${x.fileId}">⇩ Télécharger (Drive)</button><button data-act="closeModal">Fermer</button></div></div>`); },
+  phMode(el) { ui.phMode = el.dataset.v; ui.phSelect = false; render(); },
+  phOfProj(el) { ui.phProj = el.dataset.id; ui.phSelect = false; render(); },
+  phBack() { ui.phProj = 'all'; ui.phSelect = false; render(); },
   phDrive(el) { openExternal(driveView(el.dataset.id)); },
   phOfProject() { ui.phProj = ui.projectId; ui.phCat = 'all'; go('gallery'); },
   phToQuote() {
@@ -7225,11 +7251,11 @@ const $main = () => document.getElementById('main');
 function go(view, params = {}) { Object.assign(ui, { view }, params); render(); $main().scrollTop = 0; }
 
 function render() {
-  document.body.classList.toggle('role-compta', isCompta()); if (isCompta() && !['invoices', 'invoice', 'accounts'].includes(ui.view)) ui.view = 'invoices';
+  const RV = ROLE_VIEWS[userRole()]; document.body.classList.toggle('role-compta', isCompta()); document.body.classList.toggle('role-com', isCom()); if (RV && !RV.includes(ui.view)) ui.view = RV[0];
   document.querySelectorAll('#nav a').forEach((a) => {
     const v = a.dataset.nav; a.classList.toggle('on', v === ui.view || (v === 'projects' && (ui.view === 'project' || ui.view === 'screen' || ui.view === 'scene' || ui.view === 'roadmap' || ui.view === 'report')) || (v === 'quotes' && ui.view === 'quote') || (v === 'invoices' && ui.view === 'invoice'));
   });
-  if (isCompta() && ui.view === 'accounts') { const u = curUser(); $main().innerHTML = `<div class="page-head"><div><h1>👤 ${esc(u.name)}</h1><div class="sub">Accès comptabilité : factures, paiements et relances</div></div></div><div class="card"><button data-act="logout">⏏ Se déconnecter</button> <button data-nav-go="invoices">🧾 Factures</button></div>`; return; }
+  if (RV && ui.view === 'accounts') { const u = curUser(); $main().innerHTML = `<div class="page-head"><div><h1>👤 ${esc(u.name)}</h1><div class="sub">${ROLE_LABEL[userRole()]}</div></div></div><div class="card"><button data-act="logout">⏏ Se déconnecter</button> <button data-nav-go="${RV[0]}">${isCom() ? '📷 Galerie' : '🧾 Factures'}</button></div>`; return; }
   const V = { home: vHome, catalog: vCatalog, stock: vStock, planning: vPlanning, projects: vProjects, project: vProject, screen: vScreen, settings: vSettings, team: vTeam, vehicles: vVehicles, scene: vScene, roadmap: vRoadmap, accounts: vAccounts, journal: vJournal, clients: vClients, quote: vQuote, quotes: vQuotes, company: vCompany, invoices: vInvoices, invoice: vInvoice, gallery: vGallery, tickets: vTickets, report: vReport, profit: vProfit }[ui.view] || vHome;
   $main().innerHTML = V();
   afterRender();
@@ -7430,6 +7456,7 @@ function projectForm(p) {
    <label class="f">Code postal<input data-jv="zip" value="${esc(va.zip || '')}"></label><label class="f">Ville<input data-jv="city" value="${esc(va.city || '')}"></label>
    <label class="f">Date de sortie<input type="date" data-jf="start" value="${p.start || ''}"></label><label class="f">Date de retour<input type="date" data-jf="end" value="${p.end || ''}"></label>
    <label class="f">Catégorie<select data-jf="cat"><option value="">— Choisir —</option>${Object.entries(PROJECT_CATS).map(([k, c]) => `<option value="${k}" ${catOf(p) === k ? 'selected' : ''}>${c.ic} ${c.l}</option>`).join('')}</select></label>
+   <label class="f">Type d'événement<input data-jf="eventType" list="evTypes" value="${esc(p.eventType || '')}" placeholder="Concert, salon, sport…"></label><datalist id="evTypes">${EVENT_TYPES.map((v) => `<option value="${v}">`).join('')}</datalist>
    <label class="f">Couleur<input type="color" data-jf="color" value="${p.color}"></label>
    <div class="f span4"><span>Statut</span><div class="st-pick">${Object.entries(STATUSES).map(([k, v]) => `<label class="st-opt" style="--c:${STATUS_COLORS[k]}"><input type="radio" name="pjStatus" data-jf="status" value="${k}" ${p.status === k ? 'checked' : ''}><span><i></i><b>${v}</b><small>${STATUS_HINT[k]}</small></span></label>`).join('')}</div></div>
    <label class="row small span2" style="gap:8px"><input type="checkbox" data-jchk="hotelByClient" ${p.hotelByClient ? 'checked' : ''}>🏨 Hôtel pris en charge par le client</label><label class="row small span2" style="gap:8px"><input type="checkbox" data-jchk="mealsByClient" ${p.mealsByClient ? 'checked' : ''}>🍽️ Frais de vie (repas) pris en charge par le client</label>
