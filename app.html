@@ -466,7 +466,7 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.3.0';
+const APP_VERSION = '4.3.1';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -5620,6 +5620,8 @@ function merge3(b, l, r, path = '') {
     order.forEach((id) => { const v = pick3(bm.get(id), lm.get(id), rm.get(id), path + '[' + id + ']'); if (v !== undefined) out.push(v); });
     return out;
   }
+  // fusion sans base commune (nouveau poste, reconnexion) : une valeur vide ici n'efface pas une valeur remplie en ligne
+  if (b === undefined && (l === '' || l === null) && r !== '' && r !== null && r !== undefined) return r;
   syncState.conflicts++; return l;
 }
 function pick3(bv, lv, rv, path) {
@@ -5806,18 +5808,20 @@ async function pushLocal() {
   Store.saveNow(); syncState.last = Date.now(); startSync();
 }
 
+function syncChoiceModal(res) {
+  openModal(`<h2>Des données sont déjà en ligne</h2><div class="small">En ligne : ${(res.data && res.data.projects || []).length} projet(s), ${(res.data && res.data.techs || []).length} technicien(s).</div>
+        <button class="kind-card" data-act="syncMergeBoth" style="margin-top:14px;width:100%;border-color:var(--accent)"><b>🔀 Fusionner (recommandé)</b><div class="tiny muted">Rien n'est perdu : ce qui est sur ce PC ET ce qui est en ligne est gardé, puis partagé avec tous les postes.</div></button>
+        <div class="grid g2" style="margin-top:10px"><button class="kind-card" data-act="syncUseRemote"><b>⇩ Reprendre les données en ligne</b><div class="tiny muted">Ce PC est remplacé par la version partagée (une sauvegarde est faite avant).</div></button>
+        <button class="kind-card" data-act="syncUseLocal"><b>⇧ Envoyer les données de ce PC</b><div class="tiny muted">Les données en ligne sont remplacées par celles de ce PC.</div></button></div>
+        <div class="modal-actions"><button data-act="closeModal">Annuler</button></div>`);
+}
 const syncActions = {
   async syncEnable() {
     if (!users().length) { toast('Créez d\'abord votre compte (à gauche) : les modifications seront signées', 'warn'); }
     try {
       toast('Connexion au relais Google…'); const res = await firstContact();
       if (!res.rev) { await pushLocal(); render(); toast('Partage activé ✔ — ajoutez maintenant le PC de votre patron'); return; }
-      ui.syncRemote = res;
-      openModal(`<h2>Des données sont déjà en ligne</h2><div class="small">En ligne : ${(res.data && res.data.projects || []).length} projet(s), ${(res.data && res.data.techs || []).length} technicien(s).</div>
-        <button class="kind-card" data-act="syncMergeBoth" style="margin-top:14px;width:100%;border-color:var(--accent)"><b>🔀 Fusionner (recommandé)</b><div class="tiny muted">Rien n'est perdu : ce qui est sur ce PC ET ce qui est en ligne est gardé, puis partagé avec tous les postes.</div></button>
-        <div class="grid g2" style="margin-top:10px"><button class="kind-card" data-act="syncUseRemote"><b>⇩ Reprendre les données en ligne</b><div class="tiny muted">Ce PC est remplacé par la version partagée (une sauvegarde est faite avant).</div></button>
-        <button class="kind-card" data-act="syncUseLocal"><b>⇧ Envoyer les données de ce PC</b><div class="tiny muted">Les données en ligne sont remplacées par celles de ce PC.</div></button></div>
-        <div class="modal-actions"><button data-act="closeModal">Annuler</button></div>`);
+      ui.syncRemote = res; syncChoiceModal(res);
     } catch (e) { toast(syncErr(e), 'bad'); }
   },
   async syncMergeBoth() {
@@ -5835,7 +5839,7 @@ const syncActions = {
   syncJoin() {
     openModal(`<h2>Rejoindre les données partagées</h2><div class="small">Sur le PC où le partage est actif : Comptes & partage → « Ajouter un autre PC » → copiez le code et envoyez-le ici (email, WhatsApp…).</div>
       <textarea id="joinCode" rows="4" style="width:100%;margin-top:12px;font-family:monospace" placeholder="ILM1-…"></textarea>
-      <div class="alert warn" style="margin-top:10px">Les données actuelles de ce PC seront remplacées par les données partagées (une sauvegarde est faite avant).</div>
+      <div class="alert ok" style="margin-top:10px">Si ce PC a déjà des données, vous pourrez choisir de les <b>fusionner</b> avec les données partagées (rien n'est perdu ; une sauvegarde est faite avant).</div>
       <div class="modal-actions"><button data-act="closeModal">Annuler</button><button class="primary" data-act="syncJoinGo">Rejoindre</button></div>`);
   },
   async syncJoinGo() {
@@ -5845,6 +5849,7 @@ const syncActions = {
     try {
       toast('Connexion…'); const res = await firstContact();
       if (!res.rev || !res.data) throw new Error('Aucune donnée partagée pour l\'instant : activez d\'abord le partage sur l\'autre PC.');
+      if (Store.db.projects.length || (Store.db.clients || []).length || (Store.db.invoices || []).length) { ui.syncRemote = res; syncChoiceModal(res); return; } // ce PC a déjà des données : on propose de fusionner
       await useRemote(res); closeModal(); userChip();
       if (needLogin()) showLogin(); else render();
       toast('Ce PC partage maintenant les données ✔');
