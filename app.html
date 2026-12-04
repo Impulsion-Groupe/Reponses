@@ -382,6 +382,7 @@ button.on{background:var(--accent);color:#06131a;border-color:var(--accent)}
 body.role-com #nav a:not([data-nav="gallery"]):not([data-nav="accounts"]){display:none}
 .ev-info{font-size:12.5px;color:var(--muted);line-height:1.6}.ev-info.big{font-size:14px}.ev-info div{color:var(--text)}
 .ev-card .ph-strip img{width:92px;height:70px}
+.ac-it.on{background:rgba(25,166,204,.22)}
 
 </style>
 </head>
@@ -469,7 +470,7 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.4.0';
+const APP_VERSION = '4.4.1';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -6321,7 +6322,7 @@ function vQuote() {
     let body = ''; let cat = null;
     lines.forEach((l) => { if (b === 'prod' && l.b === 'prod' && l.cat !== cat) { cat = l.cat; body += `<tr class="q-cat"><td></td><td colspan="${showCost ? 11 : 9}">${esc(CATEGORIES[cat] || 'Autre')}</td></tr>`; } body += row(l); });
     const BT = T.B[b];
-    const adders = { prod: `<select data-qadd="prod" style="max-width:320px"><option value="">＋ Produit du catalogue…</option>${Store.db.products.map((x) => `<option value="${x.id}">${esc(CATEGORIES[x.category] || '')} — ${esc(x.ref)} ${esc(x.name)}</option>`).join('')}</select><button class="sm" data-act="qLineAdd" data-b="prod">＋ Ligne libre</button>`,
+    const adders = { prod: `<div class="qs-wrap"><input id="qSearch" data-qsearch autocomplete="off" placeholder="🔎 Ajouter un produit : tapez une référence ou un nom…" style="width:340px"></div><button class="sm" data-act="qLineAdd" data-b="prod">＋ Ligne libre</button>`,
       tech: `<select data-qadd="tech"><option value="">＋ Type de technicien…</option>${Object.keys(techRates()).map((k) => `<option>${esc(k)}</option>`).join('')}</select>`,
       transport: `<button class="sm" data-act="qLineAdd" data-b="transport">＋ Transport</button>`, extra: `<button class="sm" data-act="qLineAdd" data-b="extra">＋ Coût supplémentaire</button>` }[b];
     return `<div class="card flat" style="margin-bottom:14px"><div class="row" style="justify-content:space-between;padding:12px 14px 6px"><h3 style="margin:0">${BUCKETS[b].ic} ${BUCKETS[b].l}</h3><span class="small">Sous-total : <b>${eur(BT.brut)}</b>${BT.disc ? ` · remise ${fmt(BT.disc, 1)} % → <b>${eur(BT.net)}</b>` : ''}</span></div>
@@ -6433,6 +6434,36 @@ document.addEventListener('dragover', (e) => { if (!qDragId) return; const tr = 
 document.addEventListener('drop', (e) => { if (!qDragId) return; const tr = e.target.closest && e.target.closest('tr[data-dragline]'); e.preventDefault(); const id = qDragId; qDragId = null; if (!tr) return render(); const r = tr.getBoundingClientRect(); qMoveTo(id, tr.dataset.dragline, e.clientY > r.top + r.height / 2); });
 document.addEventListener('dragend', () => { qDragId = null; document.querySelectorAll('.dragging,.drop-before,.drop-after').forEach((x) => x.classList.remove('dragging', 'drop-before', 'drop-after')); });
 
+/* ---------- Recherche de produit dans le devis (référence, nom, catégorie ; plusieurs mots ; sans accents) ---------- */
+function qAddProduct(p, pid) { const q = ensureQuote(p); const x = getProduct(pid); if (!x) return; const days = Math.max(1, rangeDays(p.start, p.end || p.start).length); const sale = catOf(p) === 'vente'; const l = { id: uid('ql'), b: 'prod', cat: x.category || 'autre', productId: x.id, ref: x.ref || '', label: x.name, qty: 1, unit: 'u', pu: num(sale ? x.priceSale : x.priceDay), coef: sale ? 1 : coefFor(days), disc: 0, vat: q.defaultVat || '20', cost: sale ? num(x.costBuy) : r2(num(x.costDay) * days), sale }; let k = q.lines.findLastIndex((y) => y.b === 'prod' && y.cat === l.cat); if (k < 0) k = q.lines.findLastIndex((y) => y.b === 'prod' || (y.b === 'note' && y.after === 'prod')); q.lines.splice(k + 1, 0, l); }
+function productSearch(qs) {
+  const words = normTxt(qs).split(/\s+/).filter(Boolean); if (!words.length) return [];
+  return Store.db.products.map((x) => { const hay = normTxt([x.ref, x.name, CATEGORIES[x.category], x.brand, x.model].join(' ')); if (!words.every((w) => hay.includes(w))) return null;
+    const r = normTxt(x.ref); return { x, score: (r === words.join(' ') ? 0 : r.startsWith(words[0]) ? 1 : 2) }; }).filter(Boolean).sort((a, b) => a.score - b.score || String(a.x.ref).localeCompare(String(b.x.ref))).slice(0, 12).map((o) => o.x);
+}
+const qsState = { items: [], i: 0 };
+function qsClose() { const b = document.getElementById('qsBox'); if (b) b.remove(); qsState.items = []; }
+function qsDraw(input) {
+  const old = document.getElementById('qsBox'); if (old) old.remove(); const L = qsState.items; const r = input.getBoundingClientRect(); const box = document.createElement('div'); box.id = 'qsBox'; box.className = 'ac-box';
+  const below = window.innerHeight - r.bottom > 260; box.style.cssText = `left:${r.left}px;${below ? `top:${r.bottom + 2}px` : `bottom:${window.innerHeight - r.top + 2}px`};width:${Math.max(r.width, 420)}px`;
+  const p = curProject(); const sale = p && catOf(p) === 'vente'; const inQ = new Set(((p && p.quote) || { lines: [] }).lines.map((l) => l.productId).filter(Boolean));
+  box.innerHTML = L.length ? L.map((x, k) => `<div class="ac-it ${k === qsState.i ? 'on' : ''}" data-qsi="${k}"><b>${esc(x.ref || '')}</b> ${esc(x.name || '')}${inQ.has(x.id) ? ' <span class="tag ok">déjà au devis</span>' : ''}<div class="tiny muted">${esc(CATEGORIES[x.category] || '')} · ${num(sale ? x.priceSale : x.priceDay) ? eur(sale ? x.priceSale : x.priceDay) + (sale ? '' : ' / jour') : 'pas de prix'} · stock ${num(x.stock)}</div></div>`).join('')
+    : '<div class="ac-it muted">Aucun produit trouvé — utilisez « ＋ Ligne libre » pour un article hors catalogue</div>';
+  document.body.appendChild(box);
+}
+function qsPick(k) {
+  const x = qsState.items[k]; const p = curProject(); if (!x || !p) return; qsClose(); qAddProduct(p, x.id); Store.save(); keepY();
+  toast(`« ${x.ref} ${x.name} » ajouté au devis ✔`); const n = document.getElementById('qSearch'); if (n) n.focus();
+}
+document.addEventListener('input', (e) => { if (!e.target.dataset || e.target.dataset.qsearch === undefined) return; qsState.items = productSearch(e.target.value); qsState.i = 0; if (e.target.value.trim()) qsDraw(e.target); else qsClose(); });
+document.addEventListener('keydown', (e) => {
+  if (!e.target.dataset || e.target.dataset.qsearch === undefined || !document.getElementById('qsBox')) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = qsState.items.length; if (!n) return; qsState.i = (qsState.i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; qsDraw(e.target); }
+  else if (e.key === 'Enter') { e.preventDefault(); qsPick(qsState.i); }
+  else if (e.key === 'Escape') qsClose();
+});
+document.addEventListener('mousedown', (e) => { const it = e.target.closest && e.target.closest('[data-qsi]'); if (it) { e.preventDefault(); qsPick(+it.dataset.qsi); return; } if (!(e.target.closest && e.target.closest('#qsBox')) && !(e.target.dataset && e.target.dataset.qsearch !== undefined)) qsClose(); });
+
 /* ---------- Actions ---------- */
 const qLine = (id) => { const p = curProject(); return p && p.quote ? p.quote.lines.find((l) => l.id === id) : null; };
 const keepY = () => { const y = $main().scrollTop; render(); $main().scrollTop = y; };
@@ -6516,7 +6547,7 @@ function devisChange(t) {
     if (k === 'techType') { const R = rateFor(t.value); l.pu = num(R.price); l.cost = num(R.cost); if (!l.src) l.label = t.value; }
     Store.save(); keepY(); return true; }
   if (d.qadd) { const q = ensureQuote(p); if (!t.value) return true;
-    if (d.qadd === 'prod') { const x = getProduct(t.value); const days = Math.max(1, rangeDays(p.start, p.end || p.start).length); const sale = catOf(p) === 'vente'; const l = { id: uid('ql'), b: 'prod', cat: x.category || 'autre', productId: x.id, ref: x.ref || '', label: x.name, qty: 1, unit: 'u', pu: num(sale ? x.priceSale : x.priceDay), coef: sale ? 1 : coefFor(days), disc: 0, vat: q.defaultVat || '20', cost: sale ? num(x.costBuy) : r2(num(x.costDay) * days), sale }; q.lines.push(l); quoteSync(p, true); }
+    if (d.qadd === 'prod') { qAddProduct(p, t.value); }
     else { const R = rateFor(t.value); const days = Math.max(1, rangeDays(p.start, p.end || p.start).length); const l = { id: uid('ql'), b: 'tech', techType: t.value, ref: '', label: t.value, qty: days, unit: 'j', pu: num(R.price), coef: 1, disc: 0, vat: q.defaultVat || '20', cost: num(R.cost) }; const i = q.lines.map((x) => x.b).lastIndexOf('tech'); q.lines.splice(i < 0 ? q.lines.length : i + 1, 0, l); }
     Store.save(); keepY(); return true; }
   if (d.qf && p) { const q = ensureQuote(p); if (d.qf === 'clientId') { p.clientId = t.value || undefined; const c = getClient(t.value); if (c) { p.client = clientName(c); if (c.payDays != null) q.cond.payDays = c.payDays; } } else q[d.qf] = t.value; Store.save(); keepY(); return true; }
