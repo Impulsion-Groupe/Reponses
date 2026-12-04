@@ -375,6 +375,10 @@ body.role-compta #nav a:not([data-nav="invoices"]):not([data-nav="accounts"]){di
 .ph-mini{position:relative;display:inline-block}.ph-mini button{position:absolute;top:2px;right:2px;padding:0 5px;min-height:0;background:rgba(0,0,0,.6)}
 .tk-th{width:44px;height:44px;object-fit:cover;border-radius:6px;cursor:pointer;background:#06090b}
 .rep-bar{display:flex;height:22px;border-radius:7px;overflow:hidden;background:var(--panel2)}.rep-bar i{display:block;height:100%}.rep-bar.sm{height:12px}
+/* ---- Déplacement des lignes du devis (v4.3) ---- */
+.q-grip{cursor:grab;color:var(--muted);user-select:none;width:18px;text-align:center;font-weight:700;letter-spacing:-2px}
+tr.dragging{opacity:.4}tr.drop-before td{box-shadow:inset 0 3px 0 var(--accent)}tr.drop-after td{box-shadow:inset 0 -3px 0 var(--accent)}
+button.on{background:var(--accent);color:#06131a;border-color:var(--accent)}
 
 </style>
 </head>
@@ -462,7 +466,7 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.2.1';
+const APP_VERSION = '4.3.0';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -6258,9 +6262,9 @@ function quoteSync(p, fresh) {
   const q = p.quote; const A = autoLines(p); const bySrc = new Map(A.map((l) => [l.src, l])); let add = 0, upd = 0, del = 0;
   const auto = q.defaultVat; // TVA choisie pour tout le devis (autoliquidation…)
   q.lines = q.lines.filter((l) => { if (!l.src) return true; const a = bySrc.get(l.src); if (!a || !num(a.qty)) { del++; return false; } if (num(l.qty) !== num(a.qty) || l.label !== a.label) { l.qty = a.qty; l.label = a.label; upd++; } if (l.b === 'prod' && !l.coefSet && num(l.coef) !== num(a.coef)) { l.coef = a.coef; upd++; } bySrc.delete(l.src); return true; });
-  bySrc.forEach((a) => { if (!num(a.qty)) return; const l = Object.assign({ id: uid('ql') }, a); if (auto) l.vat = auto; const i = q.lines.map((x) => x.b).lastIndexOf(a.b); q.lines.splice(i < 0 ? q.lines.length : i + 1, 0, l); add++; });
+  bySrc.forEach((a) => { if (!num(a.qty)) return; const l = Object.assign({ id: uid('ql') }, a); if (auto) l.vat = auto; let i = a.b === 'prod' ? q.lines.findLastIndex((x) => x.b === 'prod' && x.cat === a.cat) : -1; if (i < 0) i = q.lines.map((x) => x.b).lastIndexOf(a.b); q.lines.splice(i < 0 ? q.lines.length : i + 1, 0, l); add++; });
   // lignes produits rangées par catégorie
-  const order = Object.keys(CATEGORIES); const prod = q.lines.filter((l) => l.b === 'prod').sort((a, b) => order.indexOf(a.cat) - order.indexOf(b.cat)); let k = 0; q.lines = q.lines.map((l) => (l.b === 'prod' ? prod[k++] : l));
+  if (fresh === true && !q.ordered) { const order = Object.keys(CATEGORIES); const prod = q.lines.filter((l) => l.b === 'prod').sort((a, b) => order.indexOf(a.cat) - order.indexOf(b.cat)); let k = 0; q.lines = q.lines.map((l) => (l.b === 'prod' ? prod[k++] : l)); }
   if (!fresh) toast(add || upd || del ? `Devis mis à jour depuis le projet : ${add} ajout(s), ${upd} modification(s), ${del} retrait(s)` : 'Le devis est déjà à jour avec le projet ✔');
 }
 function quoteSnapshot(p, label) {
@@ -6295,19 +6299,19 @@ function vQuote() {
   const p = curProject(); if (!p) return vProjects(); ensureBiz(p); const q = ensureQuote(p); const T = quoteTotals(q); const c = clientOf(p); const showCost = ui.qCost !== false;
   const usedCats = [...new Set(q.lines.filter((l) => l.b === 'prod').map((l) => l.cat))];
   const inp = (l, k, w, type = 'number', step = 'any') => `<input type="${type}" ${type === 'number' ? `step="${step}"` : ''} data-ql="${l.id}" data-k="${k}" value="${esc(l[k] == null ? '' : l[k])}" style="width:${w}px">`;
-  const row = (l) => l.b === 'note' ? `<tr class="q-note"><td colspan="${showCost ? 11 : 9}"><input data-ql="${l.id}" data-k="label" value="${esc(l.label)}" placeholder="Texte (titre, commentaire…)" style="width:100%;font-style:italic"></td><td class="num"><button class="sm ghost danger" data-act="qLineDel" data-id="${l.id}">✕</button></td></tr>`
-    : `<tr${l.src ? ' title="Ligne liée au projet : la quantité suit le projet"' : ''}><td>${inp(l, 'ref', 90, 'text')}</td><td><input data-ql="${l.id}" data-k="label" value="${esc(l.label)}" style="width:100%;min-width:200px">${l.b === 'tech' ? `<select data-ql="${l.id}" data-k="techType" style="margin-top:3px;font-size:11px">${Object.keys(techRates()).map((k) => `<option ${l.techType === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select>` : ''}${l.src ? ' <span class="tiny muted" title="Liée au projet">🔗</span>' : ''}</td>
+  const grip = (l) => `<td class="q-grip" title="Glisser pour déplacer">⋮⋮</td>`;
+  const moves = (l) => `<button class="sm ghost" data-act="qLineUp" data-id="${l.id}" title="Monter">↑</button><button class="sm ghost" data-act="qLineDown" data-id="${l.id}" title="Descendre">↓</button>`;
+  const row = (l) => l.b === 'note' ? `<tr class="q-note" draggable="true" data-dragline="${l.id}">${grip(l)}<td colspan="${showCost ? 10 : 8}"><div class="row" style="flex-wrap:nowrap;gap:6px"><button class="sm ${l.bold === false ? 'ghost' : 'on'}" data-act="qNoteBold" data-id="${l.id}" title="Gras" style="font-weight:800;min-width:30px">G</button><input data-ql="${l.id}" data-k="label" value="${esc(l.label)}" placeholder="Texte libre (titre, commentaire…)" style="width:100%;${l.bold === false ? '' : 'font-weight:700'}"></div></td><td class="num" style="white-space:nowrap">${moves(l)}<button class="sm ghost danger" data-act="qLineDel" data-id="${l.id}">✕</button></td></tr>`
+    : `<tr draggable="true" data-dragline="${l.id}"${l.src ? ' title="Ligne liée au projet : la quantité suit le projet"' : ''}>${grip(l)}<td>${inp(l, 'ref', 90, 'text')}</td><td><input data-ql="${l.id}" data-k="label" value="${esc(l.label)}" style="width:100%;min-width:200px">${l.b === 'tech' ? `<select data-ql="${l.id}" data-k="techType" style="margin-top:3px;font-size:11px">${Object.keys(techRates()).map((k) => `<option ${l.techType === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select>` : ''}${l.src ? ' <span class="tiny muted" title="Liée au projet">🔗</span>' : ''}</td>
       <td class="num">${inp(l, 'qty', 64)}<div class="tiny muted">${esc(l.unit || '')}</div></td><td class="num">${inp(l, 'pu', 84)}</td><td class="num">${inp(l, 'coef', 58)}</td><td class="num">${inp(l, 'disc', 54)}</td>
       <td><select data-ql="${l.id}" data-k="vat">${Object.entries(VATS).map(([k, v]) => `<option value="${k}" ${(l.vat || '20') === k ? 'selected' : ''}>${k === 'auto' ? 'Autoliq.' : v.replace('TVA ', '')}</option>`).join('')}</select></td>
       <td class="num"><b>${eur(lineHT(l))}</b></td>${showCost ? `<td class="num">${inp(l, 'cost', 80)}</td><td class="num small" style="color:${lineHT(l) - lineCost(l) >= 0 ? 'var(--ok)' : 'var(--bad)'}">${eur(lineHT(l) - lineCost(l))}</td>` : ''}
-      <td class="num" style="white-space:nowrap"><button class="sm ghost" data-act="qLineUp" data-id="${l.id}" title="Monter">↑</button><button class="sm ghost danger" data-act="qLineDel" data-id="${l.id}" title="Supprimer">✕</button></td></tr>`;
-  const head = `<tr><th>Réf.</th><th>Désignation</th><th class="num">Qté</th><th class="num">PU HT €</th><th class="num" title="Coefficient (durée de location)">Coef</th><th class="num">Remise %</th><th>TVA</th><th class="num">Total HT</th>${showCost ? '<th class="num" title="Coût unitaire HT (interne, jamais imprimé)">Coût u. 🔒</th><th class="num">Marge 🔒</th>' : ''}<th></th></tr>`;
+      <td class="num" style="white-space:nowrap">${moves(l)}<button class="sm ghost danger" data-act="qLineDel" data-id="${l.id}" title="Supprimer">✕</button></td></tr>`;
+  const head = `<tr><th></th><th>Réf.</th><th>Désignation</th><th class="num">Qté</th><th class="num">PU HT €</th><th class="num" title="Coefficient (durée de location)">Coef</th><th class="num">Remise %</th><th>TVA</th><th class="num">Total HT</th>${showCost ? '<th class="num" title="Coût unitaire HT (interne, jamais imprimé)">Coût u. 🔒</th><th class="num">Marge 🔒</th>' : ''}<th></th></tr>`;
   const section = (b) => {
-    const lines = q.lines.filter((l) => l.b === b); const notes = q.lines.filter((l) => l.b === 'note' && l.after === b);
-    let body = '';
-    if (b === 'prod') { const cats = [...new Set(lines.map((l) => l.cat))]; cats.forEach((ck) => { body += `<tr class="q-cat"><td colspan="${showCost ? 12 : 10}">${esc(CATEGORIES[ck] || 'Autre')}</td></tr>` + lines.filter((l) => l.cat === ck).map(row).join(''); }); }
-    else body = lines.map(row).join('');
-    body += notes.map(row).join('');
+    const lines = q.lines.filter((l) => l.b === b || (l.b === 'note' && l.after === b));
+    let body = ''; let cat = null;
+    lines.forEach((l) => { if (b === 'prod' && l.b === 'prod' && l.cat !== cat) { cat = l.cat; body += `<tr class="q-cat"><td></td><td colspan="${showCost ? 11 : 9}">${esc(CATEGORIES[cat] || 'Autre')}</td></tr>`; } body += row(l); });
     const BT = T.B[b];
     const adders = { prod: `<select data-qadd="prod" style="max-width:320px"><option value="">＋ Produit du catalogue…</option>${Store.db.products.map((x) => `<option value="${x.id}">${esc(CATEGORIES[x.category] || '')} — ${esc(x.ref)} ${esc(x.name)}</option>`).join('')}</select><button class="sm" data-act="qLineAdd" data-b="prod">＋ Ligne libre</button>`,
       tech: `<select data-qadd="tech"><option value="">＋ Type de technicien…</option>${Object.keys(techRates()).map((k) => `<option>${esc(k)}</option>`).join('')}</select>`,
@@ -6325,6 +6329,7 @@ function vQuote() {
     <div class="row"><button data-act="qSync" title="Ajoute le nouveau matériel, les techniciens, véhicules… et met à jour les quantités (vos prix et remises sont gardés)">🔄 Mettre à jour depuis le projet</button><button data-act="qSaveVersion">💾 Enregistrer une version</button><button data-act="qVersions">🕘 Versions (${q.versions.length})</button><button class="primary" data-act="quotePdf">⇩ PDF</button></div></div>
   <div class="row" style="margin:-8px 0 16px;gap:8px"><button class="primary" data-act="qOnline" title="Le client consulte et valide le devis en ligne">🌐 ${q.online ? 'Republier / renvoyer' : 'Envoyer pour validation en ligne'}</button>${q.online && q.state !== 'accepte' ? '<button class="sm" data-act="qPull">🔄 Réponse du client ?</button>' : ''}<button data-act="invOpenModal">🧾 Facturer</button>${q.state === 'brouillon' || q.state === 'refuse' ? '<button data-act="qState" data-v="envoye">📤 Marquer comme envoyé au client</button>' : ''}${q.state !== 'accepte' ? '<button class="ok-btn" data-act="qState" data-v="accepte">✅ Accepté par le client</button>' : ''}${q.state === 'envoye' ? '<button data-act="qState" data-v="refuse">✕ Refusé</button>' : ''}${q.state !== 'brouillon' ? '<button class="ghost" data-act="qState" data-v="brouillon">↩ Repasser en brouillon</button>' : ''}
     ${q.sentAt ? `<span class="tiny muted">Envoyé le ${new Date(q.sentAt).toLocaleDateString('fr-FR')}</span>` : ''}${q.clientComment ? `<span class="tiny" style="color:var(--warn)">💬 « ${esc(q.clientComment)} »</span>` : ''}${q.acceptedAt ? `<span class="tiny muted">· Accepté le ${new Date(q.acceptedAt).toLocaleDateString('fr-FR')}${q.acceptedVia ? ' (' + esc(q.acceptedVia) + ')' : ''}</span>` : ''}</div>
+  ${legal().iban ? '' : `<div class="alert">🏦 Votre RIB n'est pas renseigné : il ne peut pas être imprimé sur le devis et les factures. <a data-nav-go="company">Société & tarifs → RIB</a></div>`}
   ${legal().siren ? '' : `<div class="alert">⚠ Renseignez une fois les informations légales de la société (SIREN, adresse, TVA, RCS…) : elles sont obligatoires sur les devis et factures. <a data-nav-go="company">Société & tarifs →</a></div>`}
   <div class="grid g2" style="margin-bottom:14px"><div class="card"><div class="form" style="grid-template-columns:1fr 1fr">
       <label class="f span2">Client<select data-qf="clientId"><option value="">— Choisir dans le carnet —</option>${(Store.db.clients || []).slice().sort((a, b) => clientName(a).localeCompare(clientName(b))).map((x) => `<option value="${x.id}" ${p.clientId === x.id ? 'selected' : ''}>${esc(clientName(x))}</option>`).join('')}</select></label>
@@ -6381,7 +6386,7 @@ function vCompany() {
       <label class="f span2">Adresse du siège<input data-lg="address" data-lgac="address" data-ac="addr" data-ac-fill="lgac" value="${esc(L.address)}" autocomplete="off"></label>${f('zip', 'Code postal', '', 'data-lgac="zip"')}${f('city', 'Ville', '', 'data-lgac="city"')}
       ${f('siren', 'SIREN *', '', 'data-lgac="siren"')}${f('siret', 'SIRET', '', 'data-lgac="siret"')}${f('rcs', 'RCS (ville)')}${f('vat', 'N° TVA intracommunautaire', '', 'data-lgac="vat"')}
       ${f('ape', 'Code APE / NAF')}${f('phone', 'Téléphone')}${f('email', 'Email')}${f('web', 'Site web')}
-      ${f('bank', 'Banque')}${f('iban', 'IBAN', 'span2')}${f('bic', 'BIC')}</div>
+      <div class="span4 pf-price"><b>🏦 RIB</b> <span class="tiny muted">— imprimé sur les devis et les factures</span></div>${f('ribHolder', 'Titulaire du compte', 'span2', `placeholder="${esc(L.name || '')}"`)}${f('bank', 'Banque')}${f('bic', 'BIC')}${f('iban', 'IBAN', 'span4')}</div>
     <datalist id="legalForms">${[...new Set(Object.values(LEGAL_FORMS))].map((v) => `<option value="${v}">`).join('')}</datalist></div>
   <div class="grid g2"><div class="card"><h3>Conditions par défaut</h3><div class="form" style="grid-template-columns:1fr 1fr">
       <label class="f">Validité des devis (jours)<input type="number" data-lg="quoteDays" value="${num(L.quoteDays)}"></label><label class="f">Délai de paiement (jours)<input type="number" data-lg="payDays" value="${num(L.payDays)}"></label>
@@ -6400,6 +6405,25 @@ function vCompany() {
     <tr><td colspan="5"><div class="row"><input id="rateNew" placeholder="＋ Nouveau type (ex. Pupitreur)" style="width:240px"><button class="sm" data-act="rateAdd">Ajouter</button></div></td></tr></table></div>
   <div class="small muted" style="margin-top:12px">Les prix des produits (location / jour, vente, coûts) se règlent dans chaque fiche du Catalogue ; ceux des véhicules dans leur fiche.</div>`;
 }
+
+/* ---------- Déplacement des lignes (flèches ou glisser-déposer) ---------- */
+const lineSec = (l) => (l.b === 'note' ? l.after : l.b);
+function qMoveStep(id, dir) {
+  const q = curProject().quote; q.ordered = true; const i = q.lines.findIndex((x) => x.id === id); if (i < 0) return; const sec = lineSec(q.lines[i]);
+  for (let j = i + dir; j >= 0 && j < q.lines.length; j += dir) if (lineSec(q.lines[j]) === sec) { const l = q.lines[i]; q.lines.splice(i, 1); q.lines.splice(j, 0, l); break; }
+  Store.save(); keepY();
+}
+function qMoveTo(id, targetId, after) {
+  const q = curProject().quote; const l = q.lines.find((x) => x.id === id); const t = q.lines.find((x) => x.id === targetId); if (!l || !t || l === t) return;
+  if (l.b !== 'note' && lineSec(t) !== l.b) return toast(`Une ligne « ${BUCKETS[l.b].l} » reste dans sa partie (glissez-la parmi les lignes ${BUCKETS[l.b].l.toLowerCase()})`, 'warn');
+  if (l.b === 'note') l.after = lineSec(t);
+  q.ordered = true; q.lines.splice(q.lines.indexOf(l), 1); q.lines.splice(q.lines.indexOf(t) + (after ? 1 : 0), 0, l); Store.save(); keepY();
+}
+let qDragId = null;
+document.addEventListener('dragstart', (e) => { const tr = e.target.closest && e.target.closest('tr[data-dragline]'); if (!tr) return; if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) { e.preventDefault(); return; } qDragId = tr.dataset.dragline; tr.classList.add('dragging'); try { e.dataTransfer.setData('text/plain', qDragId); e.dataTransfer.effectAllowed = 'move'; } catch (er) { /* */ } });
+document.addEventListener('dragover', (e) => { if (!qDragId) return; const tr = e.target.closest && e.target.closest('tr[data-dragline]'); document.querySelectorAll('.drop-before,.drop-after').forEach((x) => x.classList.remove('drop-before', 'drop-after')); if (!tr) return; e.preventDefault(); const r = tr.getBoundingClientRect(); tr.classList.add(e.clientY > r.top + r.height / 2 ? 'drop-after' : 'drop-before'); });
+document.addEventListener('drop', (e) => { if (!qDragId) return; const tr = e.target.closest && e.target.closest('tr[data-dragline]'); e.preventDefault(); const id = qDragId; qDragId = null; if (!tr) return render(); const r = tr.getBoundingClientRect(); qMoveTo(id, tr.dataset.dragline, e.clientY > r.top + r.height / 2); });
+document.addEventListener('dragend', () => { qDragId = null; document.querySelectorAll('.dragging,.drop-before,.drop-after').forEach((x) => x.classList.remove('dragging', 'drop-before', 'drop-after')); });
 
 /* ---------- Actions ---------- */
 const qLine = (id) => { const p = curProject(); return p && p.quote ? p.quote.lines.find((l) => l.id === id) : null; };
@@ -6430,9 +6454,11 @@ const devisActions = {
     Store.save(); keepY();
   },
   qLineAdd(el) { const p = curProject(); const b = el.dataset.b; const q = ensureQuote(p); const l = { id: uid('ql'), b, cat: b === 'prod' ? 'autre' : '', ref: '', label: b === 'transport' ? 'Transport' : b === 'extra' ? 'Coût supplémentaire' : 'Nouvelle ligne', qty: 1, unit: b === 'transport' ? 'forfait' : 'u', pu: 0, coef: 1, disc: 0, vat: q.defaultVat || '20', cost: 0 }; const i = q.lines.map((x) => x.b).lastIndexOf(b); q.lines.splice(i < 0 ? q.lines.length : i + 1, 0, l); Store.save(); keepY(); },
-  qNoteAdd(el) { const q = ensureQuote(curProject()); const b = el.dataset.b; const l = { id: uid('ql'), b: 'note', after: b, label: '' }; q.lines.push(l); Store.save(); keepY(); },
+  qNoteAdd(el) { const q = ensureQuote(curProject()); const b = el.dataset.b; const l = { id: uid('ql'), b: 'note', after: b, label: '', bold: true }; const i = q.lines.map((x) => lineSec(x)).lastIndexOf(b); q.lines.splice(i < 0 ? q.lines.length : i + 1, 0, l); Store.save(); keepY(); },
   qLineDel(el) { const q = curProject().quote; const l = qLine(el.dataset.id); if (l && l.src && !confirm('Cette ligne vient du projet : elle reviendra si vous cliquez « Mettre à jour depuis le projet ». La supprimer quand même ?')) return; q.lines = q.lines.filter((x) => x.id !== el.dataset.id); Store.save(); keepY(); },
-  qLineUp(el) { const q = curProject().quote; const i = q.lines.findIndex((x) => x.id === el.dataset.id); const b = q.lines[i].b; for (let j = i - 1; j >= 0; j--) if (q.lines[j].b === b && q.lines[j].cat === q.lines[i].cat) { [q.lines[j], q.lines[i]] = [q.lines[i], q.lines[j]]; break; } Store.save(); keepY(); },
+  qLineUp(el) { qMoveStep(el.dataset.id, -1); },
+  qLineDown(el) { qMoveStep(el.dataset.id, 1); },
+  qNoteBold(el) { const l = qLine(el.dataset.id); if (l) { l.bold = l.bold === false; Store.save(); keepY(); } },
   qBulk() {
     const q = curProject().quote; const sc = document.getElementById('qbScope').value; const fld = document.getElementById('qbField').value; let v = document.getElementById('qbVal').value.trim();
     if (v === '') return toast('Indiquez une valeur', 'warn');
@@ -6565,22 +6591,28 @@ function remindCfg() {
   return st.remind;
 }
 
+/* Impression sans l'en-tête / pied du navigateur (date, heure, adresse) : marge de page nulle,
+   marges recréées par une ligne vide répétée en haut et en bas de chaque page */
+const PRINT_PAGE_CSS = '@page{size:A4 portrait;margin:0}html,body{margin:0}.pg{width:100%;border-collapse:collapse}.pg>thead td,.pg>tfoot td,.pg>tbody>tr>td{padding:0 12mm;border:none}@media screen{.pg>thead td{height:16px!important}.pg>tfoot td{height:16px!important}}';
+const PRINT_OPEN = '<table class="pg"><thead><tr><td style="height:12mm"></td></tr></thead><tfoot><tr><td style="height:12mm"></td></tr></tfoot><tbody><tr><td>';
+const PRINT_CLOSE = '</td></tr></tbody></table>';
+
 /* ---------- Document imprimable commun (devis, facture, avoir) — mise en page en tableaux (PDF du navigateur et PDF envoyé par mail) ---------- */
 function docHTML(o) {
   const { p, doc, T } = o; const L = o.seller || legal(); const c = o.client || {}; const nl = (s) => esc(s).replace(/\n/g, '<br>');
-  const css = `@page{size:A4 portrait;margin:12mm 12mm 14mm}body{font-family:Segoe UI,Arial,sans-serif;color:#0d1a20;font-size:10.5px;margin:0}
+  const css = `${PRINT_PAGE_CSS}body{font-family:Segoe UI,Arial,sans-serif;color:#0d1a20;font-size:10.5px;margin:0}
     table{border-collapse:collapse;width:100%}.lay td{border:none;padding:0;vertical-align:top}.me-id{font-size:9.5px;color:#4b5b63;margin-top:6px;line-height:1.45}
     .cli{border:1px solid #c7d3d9;border-radius:8px;padding:10px 12px}.cli img{float:right;max-height:38px;max-width:90px;margin-left:8px}
     h1{font-size:22px;margin:16px 0 4px;color:#0b5c78}.meta{color:#4b5b63;margin:2px 0}.meta b{color:#0d1a20}
     .lines th,.lines td{padding:4px 6px;border-bottom:1px solid #e1e8eb;text-align:left;vertical-align:top}.lines th{background:#0b5c78;color:#fff;font-size:9px;text-transform:uppercase}
-    .n{text-align:right!important;white-space:nowrap}.sec td{background:#e8f1f4;font-weight:700;color:#0b5c78;font-size:11px}.cat td{font-weight:600;color:#4b5b63;font-style:italic}.sub td{font-weight:600}.disc td{color:#b4362f}.txt td{font-style:italic;color:#4b5b63}
+    .n{text-align:right!important;white-space:nowrap}.sec td{background:#e8f1f4;font-weight:700;color:#0b5c78;font-size:11px}.cat td{font-weight:600;color:#4b5b63;font-style:italic}.sub td{font-weight:600}.disc td{color:#b4362f}.txt td{color:#0d1a20;padding-top:6px}
     .desc{color:#5b6b73;font-size:9.5px}.tot td{padding:3px 6px}.tot .big td{background:#0b5c78;color:#fff;font-size:13px;font-weight:700}
-    .box{border:1px solid #c7d3d9;border-radius:8px;padding:8px 10px}.sign{height:80px}.small{font-size:9px;color:#4b5b63}.ref{background:#fff6e5;border:1px solid #f0d199;border-radius:6px;padding:6px 8px;margin:6px 0}.avoid{page-break-inside:avoid}@media screen{body{padding:16px 18px}}`;
+    .box{border:1px solid #c7d3d9;border-radius:8px;padding:8px 10px}.sign{height:80px}.small{font-size:9px;color:#4b5b63}.ref{background:#fff6e5;border:1px solid #f0d199;border-radius:6px;padding:6px 8px;margin:6px 0}.avoid{page-break-inside:avoid}.rib{margin-top:8px;padding:6px 8px;background:#f1f6f8;border-radius:6px;line-height:1.5}`;
   const ident = [L.name + (L.legalForm ? ' — ' + L.legalForm : '') + (L.capital ? ` au capital de ${L.capital} €` : ''), [L.address, [L.zip, L.city].filter(Boolean).join(' ')].filter(Boolean).join(', '),
     [L.siren ? 'SIREN ' + L.siren : '', L.rcs ? 'RCS ' + L.rcs : '', L.vat ? 'TVA ' + L.vat : '', L.ape ? 'APE ' + L.ape : ''].filter(Boolean).join(' · '), [L.phone, L.email, L.web].filter(Boolean).join(' · ')].filter(Boolean);
   const va = p && p.venueAddr && p.venueAddr.address ? [p.venueAddr.address, [p.venueAddr.zip, p.venueAddr.city].filter(Boolean).join(' ')].join(', ') : (p && p.venue) || '';
   const cAddr = clientAddr(c).join(', ');
-  let h = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(o.title)} ${esc(o.number || '')}</title><style>${css}</style></head><body>`;
+  let h = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(o.title)} ${esc(o.number || '')}</title><style>${css}</style></head><body>${PRINT_OPEN}`;
   h += `<table class="lay"><tr><td><img src="${LOGO_DATA}" style="height:54px"><div class="me-id">${ident.map(esc).join('<br>')}</div></td><td style="width:300px"><div class="cli">${c.logo ? `<img src="${c.logo}">` : ''}<div class="small">${o.title === 'DEVIS' ? 'CLIENT' : 'FACTURÉ À'}</div><b style="font-size:12px">${esc(clientName(c) || '—')}</b>${c.contact && c.company ? `<br>À l'attention de ${esc(c.contact)}` : ''}<br>${clientAddr(c).map(esc).join('<br>')}${c.siren ? `<div class="small" style="margin-top:4px">SIREN ${esc(c.siren)}${c.vat ? '<br>TVA ' + esc(c.vat) : ''}</div>` : ''}</div></td></tr></table>`;
   h += `<h1>${esc(o.title)} N° ${esc(o.number || '— brouillon —')}</h1>`;
   h += `<div class="meta">${(o.metas || []).map(([k, v]) => `${k} : <b>${esc(v)}</b>`).join(' &nbsp;·&nbsp; ')}</div>`;
@@ -6589,24 +6621,24 @@ function docHTML(o) {
   if (o.intro) h += `<div style="margin:6px 0 10px">${nl(o.intro)}</div>`;
   h += `<table class="lines" style="margin-top:8px"><tr><th style="width:70px">Réf.</th><th>Désignation</th><th class="n">Qté</th><th class="n">PU HT</th><th class="n">Coef</th><th class="n">Remise</th><th class="n">TVA</th><th class="n">Total HT</th></tr>`;
   Object.entries(ALL_BUCKETS).forEach(([b, B]) => {
-    const lines = doc.lines.filter((l) => l.b === b); if (!lines.length) return; const bt = T.B[b]; let cat = null;
+    const lines = doc.lines.filter((l) => l.b === b || (l.b === 'note' && l.after === b)); if (!lines.some((l) => l.b === b)) return; const bt = T.B[b]; let cat = null;
     h += `<tr class="sec"><td colspan="8">${B.l}</td></tr>`;
     lines.forEach((l) => {
+      if (l.b === 'note') { if ((l.label || '').trim()) h += `<tr class="txt"><td></td><td colspan="7" style="${l.bold === false ? 'font-weight:400' : 'font-weight:700;color:#0d1a20'}">${nl(l.label)}</td></tr>`; return; }
       if (b === 'prod' && l.cat !== cat) { cat = l.cat; h += `<tr class="cat"><td colspan="8">${esc(CATEGORIES[cat] || 'Autre')}</td></tr>`; }
       h += `<tr><td>${esc(l.ref || '')}</td><td>${esc(l.label)}${l.desc ? `<div class="desc">${nl(l.desc)}</div>` : ''}</td><td class="n">${fmt(num(l.qty), num(l.qty) % 1 ? 2 : 0)}${l.unit && l.unit !== 'u' ? ' ' + esc(l.unit) : ''}</td><td class="n">${eur(l.pu)}</td><td class="n">${num(l.coef, 1) !== 1 ? fmt(num(l.coef), 2) : ''}</td><td class="n">${num(l.disc) ? fmt(num(l.disc), 1) + ' %' : ''}</td><td class="n">${l.vat === 'auto' ? 'Autoliq.' : String(l.vat || '20').replace('.', ',') + ' %'}</td><td class="n">${eur(lineHT(l))}</td></tr>`;
     });
-    doc.lines.filter((l) => l.b === 'note' && l.after === b).forEach((l) => { h += `<tr class="txt"><td></td><td colspan="7">${esc(l.label)}</td></tr>`; });
     if (BUCKETS[b]) { h += `<tr class="sub"><td></td><td colspan="6">Sous-total ${B.l}</td><td class="n">${eur(bt.brut)}</td></tr>`; if (bt.disc) h += `<tr class="disc"><td></td><td colspan="6">Remise commerciale ${B.l} (${fmt(bt.disc, 2)} %)</td><td class="n">− ${eur(Math.abs(bt.brut - bt.net))}</td></tr>`; }
   });
   h += `</table><table class="lay" style="margin-top:10px"><tr><td></td><td style="width:310px"><table class="tot avoid"><tr><td>Total HT</td><td class="n"><b>${eur(T.ht)}</b></td></tr>${T.vats.map((v) => `<tr><td>${v.k === 'auto' ? 'TVA autoliquidée (base ' + eur(v.base) + ')' : `TVA ${String(v.k).replace('.', ',')} % (base ${eur(v.base)})`}</td><td class="n"><b>${eur(v.tva)}</b></td></tr>`).join('')}<tr class="big"><td>Total TTC</td><td class="n">${eur(T.ttc)}</td></tr>${o.paid ? `<tr><td>Déjà réglé</td><td class="n">− ${eur(o.paid)}</td></tr><tr class="big"><td>Reste à payer</td><td class="n">${eur(T.ttc - o.paid)}</td></tr>` : ''}</table></td></tr></table>`;
-  h += `<table class="lay avoid" style="margin-top:12px"><tr><td style="padding-right:${o.sign ? 12 : 0}px"><div class="box"><b>Conditions de règlement</b><br>${o.cond || ''}${L.iban ? `<br>IBAN ${esc(L.iban)}${L.bic ? ' · BIC ' + esc(L.bic) : ''}${L.bank ? ' (' + esc(L.bank) + ')' : ''}` : ''}${T.auto ? `<br><br><b>${esc(L.autoText || 'Autoliquidation')}</b>` : ''}${L.vatOnDebits ? '<br>Option pour le paiement de la taxe d\'après les débits.' : ''}</div></td>
+  h += `<table class="lay avoid" style="margin-top:12px"><tr><td style="padding-right:${o.sign ? 12 : 0}px"><div class="box"><b>Conditions de règlement</b><br>${o.cond || ''}${L.iban ? `<div class="rib"><b>Coordonnées bancaires (RIB)</b><br>Titulaire : ${esc(L.ribHolder || L.name)}${L.bank ? `<br>Banque : ${esc(L.bank)}` : ''}<br>IBAN : <b>${esc(L.iban)}</b>${L.bic ? `<br>BIC : <b>${esc(L.bic)}</b>` : ''}</div>` : ''}${T.auto ? `<br><br><b>${esc(L.autoText || 'Autoliquidation')}</b>` : ''}${L.vatOnDebits ? '<br>Option pour le paiement de la taxe d\'après les débits.' : ''}</div></td>
     ${o.sign ? `<td style="width:46%"><div class="box"><b>Bon pour accord</b><div class="small">Date, signature et cachet, précédés de la mention « Bon pour accord »</div><div class="sign"></div></div></td>` : ''}</tr></table>`;
   if ((o.notes || []).length) h += `<div class="box avoid" style="margin-top:10px"><b>Notes</b><br>${o.notes.map(nl).join('<br><br>')}</div>`;
   h += `<div class="small" style="margin-top:10px">${o.small || ''}En cas de retard de paiement : pénalités au ${esc(L.latePenalty)}, exigibles sans rappel, et indemnité forfaitaire pour frais de recouvrement de 40 € (art. L441-10 du Code de commerce). Pas d'escompte pour paiement anticipé.${L.cgv ? '<br>' + nl(L.cgv) : ''}</div>`;
   h += `<div class="small" style="margin-top:14px;padding-top:6px;border-top:1px solid #e1e8eb;text-align:center">${esc(ident.slice(0, 3).join(' — '))}</div>`;
   const PH = (o.photos || []).map((id) => (typeof photos === 'function' ? photos().find((x) => x.id === id) : null)).filter(Boolean);
-  if (PH.length) h += `<div style="page-break-before:always"><h1>Nos réalisations</h1><table class="lay">${Array.from({ length: Math.ceil(PH.length / 2) }, (_, i) => `<tr>${PH.slice(i * 2, i * 2 + 2).map((x) => `<td style="width:50%;padding:4px"><img src="${driveImg(x.fileId, 1000)}" style="width:100%;border-radius:6px"></td>`).join('')}</tr>`).join('')}</table></div>`;
-  h += '</body></html>';
+  if (PH.length) h += PRINT_CLOSE + `<div style="page-break-before:always"></div>` + PRINT_OPEN + `<div><h1>Nos réalisations</h1><table class="lay">${Array.from({ length: Math.ceil(PH.length / 2) }, (_, i) => `<tr>${PH.slice(i * 2, i * 2 + 2).map((x) => `<td style="width:50%;padding:4px"><img src="${driveImg(x.fileId, 1000)}" style="width:100%;border-radius:6px"></td>`).join('')}</tr>`).join('')}</table></div>`;
+  h += PRINT_CLOSE + '</body></html>';
   return h;
 }
 function invoicePdfHTML(inv) {
@@ -6992,8 +7024,8 @@ function vGallery() {
 }
 function photosHTML(sel, title) {
   const L = photos().filter((x) => sel.includes(x.id));
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:A4 portrait;margin:12mm}body{font-family:Segoe UI,Arial,sans-serif;margin:0;color:#0d1a20}@media screen{body{padding:16px}}h1{color:#0b5c78;font-size:22px;margin:10px 0}table{width:100%;border-collapse:collapse}td{width:50%;padding:5px;vertical-align:top}img.ph{width:100%;border-radius:6px;display:block}.c{font-size:10px;color:#4b5b63;margin-top:3px}</style></head><body>
-    <img src="${LOGO_DATA}" style="height:46px"><h1>${esc(title)}</h1><table>${Array.from({ length: Math.ceil(L.length / 2) }, (_, i) => `<tr>${L.slice(i * 2, i * 2 + 2).map((x) => { const p = getProject(x.projectId); return `<td><img class="ph" src="${driveImg(x.fileId, 1000)}"><div class="c">${(PHOTO_CATS[x.cat] || {}).l || ''}${p ? ' — ' + esc(p.name) + (p.venue ? ', ' + esc(p.venue) : '') : ''}</div></td>`; }).join('')}</tr>`).join('')}</table></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PRINT_PAGE_CSS}body{font-family:Segoe UI,Arial,sans-serif;margin:0;color:#0d1a20}h1{color:#0b5c78;font-size:22px;margin:10px 0}table{width:100%;border-collapse:collapse}td{width:50%;padding:5px;vertical-align:top}img.ph{width:100%;border-radius:6px;display:block}.c{font-size:10px;color:#4b5b63;margin-top:3px}</style></head><body>${PRINT_OPEN}
+    <img src="${LOGO_DATA}" style="height:46px"><h1>${esc(title)}</h1><table>${Array.from({ length: Math.ceil(L.length / 2) }, (_, i) => `<tr>${L.slice(i * 2, i * 2 + 2).map((x) => { const p = getProject(x.projectId); return `<td><img class="ph" src="${driveImg(x.fileId, 1000)}"><div class="c">${(PHOTO_CATS[x.cat] || {}).l || ''}${p ? ' — ' + esc(p.name) + (p.venue ? ', ' + esc(p.venue) : '') : ''}</div></td>`; }).join('')}</tr>`).join('')}</table>${PRINT_CLOSE}</body></html>`;
 }
 function photoAddHTML(pid) {
   return `<h2>＋ Ajouter des photos</h2><div class="form" style="grid-template-columns:1fr 1fr">
@@ -7093,13 +7125,13 @@ function vReport() {
 }
 function reportPdfHTML(p) {
   const F = projectFinance(p);
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Rapport financier — ${esc(p.name)}</title><style>@page{size:A4 portrait;margin:12mm}body{font-family:Segoe UI,Arial,sans-serif;color:#0d1a20;font-size:11px;margin:0}h1{color:#0b5c78;font-size:22px;margin:12px 0 2px}table{border-collapse:collapse;width:100%;margin-top:10px}th,td{border-bottom:1px solid #e1e8eb;padding:5px 7px;text-align:left}th{background:#0b5c78;color:#fff;font-size:9px;text-transform:uppercase}.n{text-align:right}.k td{font-size:14px}.bar{display:flex;height:18px;border-radius:4px;overflow:hidden;margin:12px 0}.tot td{font-weight:700;background:#e8f1f4}</style></head><body>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Rapport financier — ${esc(p.name)}</title><style>${PRINT_PAGE_CSS}body{font-family:Segoe UI,Arial,sans-serif;color:#0d1a20;font-size:11px;margin:0}h1{color:#0b5c78;font-size:22px;margin:12px 0 2px}table{border-collapse:collapse;width:100%;margin-top:10px}th,td{border-bottom:1px solid #e1e8eb;padding:5px 7px;text-align:left}th{background:#0b5c78;color:#fff;font-size:9px;text-transform:uppercase}.n{text-align:right}.k td{font-size:14px}.bar{display:flex;height:18px;border-radius:4px;overflow:hidden;margin:12px 0}.tot td{font-weight:700;background:#e8f1f4}</style></head><body>${PRINT_OPEN}
     <img src="${LOGO_DATA}" style="height:44px"><h1>Rapport financier — ${esc(p.name)}</h1><div>${esc(p.client || '')} · ${fmtDate(p.start)} → ${fmtDate(p.end)}${F.forecast ? ' · CA prévisionnel (devis)' : ''}</div>
     <table class="k"><tr><td>Chiffre d'affaires HT<br><b>${eur(F.revenue)}</b></td><td>Coûts réels HT<br><b>${eur(F.cost)}</b></td><td>Marge<br><b>${eur(F.margin)} (${fmt(F.pct, 1)} %)</b></td><td>Encaissé TTC<br><b>${eur(F.paid)}</b></td></tr></table>
     <div class="bar">${[...F.rows.map((r) => [REP_COLORS[r.k], r.real]), [REP_COLORS.marge, Math.max(0, F.margin)]].filter((x) => x[1] > 0).map(([c, v]) => `<div style="width:${v / Math.max(F.revenue, F.cost, 1) * 100}%;background:${c}"></div>`).join('')}</div>
     <table><tr><th>Poste</th><th class="n">Prévu</th><th class="n">Réel</th><th class="n">% CA</th></tr>${F.rows.map((r) => `<tr><td>${r.l.replace(/^\S+\s/, '')}</td><td class="n">${eur(r.prev)}</td><td class="n">${eur(r.real)}</td><td class="n">${F.revenue ? fmt(r.real / F.revenue * 100, 1) + ' %' : ''}</td></tr>`).join('')}<tr class="tot"><td>Total coûts</td><td class="n">${eur(F.prevCost)}</td><td class="n">${eur(F.cost)}</td><td></td></tr><tr class="tot"><td>Marge</td><td class="n">${eur(F.prevMargin)}</td><td class="n">${eur(F.margin)}</td><td class="n">${fmt(F.pct, 1)} %</td></tr></table>
     ${F.tickets.length ? `<h3>Tickets</h3><table><tr><th>Date</th><th>Catégorie</th><th>Libellé</th><th>Par</th><th class="n">TTC</th><th class="n">HT</th></tr>${F.tickets.map((x) => `<tr><td>${fmtDate(x.date)}</td><td>${(TICKET_CATS[x.cat] || {}).l || ''}</td><td>${esc(x.label || '')}</td><td>${esc(x.by || '')}</td><td class="n">${eur(x.ttc)}</td><td class="n">${eur(tkHT(x))}</td></tr>`).join('')}</table>` : ''}
-    <div style="margin-top:14px;font-size:9px;color:#5b6b73">Édité le ${new Date().toLocaleString('fr-FR')} — document interne.</div></body></html>`;
+    <div style="margin-top:14px;font-size:9px;color:#5b6b73">Édité le ${new Date().toLocaleString('fr-FR')} — document interne.</div>${PRINT_CLOSE}</body></html>`;
 }
 /* ---------- Rentabilité de tous les projets ---------- */
 function vProfit() {
@@ -7925,8 +7957,10 @@ function bindEvents() {
     const ng = e.target.closest('[data-nav-go]'); if (ng) return go(ng.dataset.navGo);
     const a = e.target.closest('[data-act]'); const formEl = ['SELECT', 'INPUT', 'TEXTAREA', 'OPTION'].includes(e.target.tagName) && a !== e.target;
     if (a && actions[a.dataset.act] && !formEl) { actions[a.dataset.act](a, e); }
-    if (e.target.id === 'modal') closeModal();
+    if (e.target.id === 'modal' && bgDown) closeModal(); bgDown = false;
   });
+  /* la fenêtre ne se ferme que si le clic a COMMENCÉ sur le fond (sélectionner du texte en glissant hors de la fenêtre ne la ferme plus) */
+  let bgDown = false; document.addEventListener('pointerdown', (e) => { bgDown = e.target.id === 'modal'; }, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
   document.addEventListener('input', (e) => {
     const t = e.target;
