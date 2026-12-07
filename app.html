@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://data.geopf.fr https://recherche-entreprises.api.gouv.fr; frame-src https:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://data.geopf.fr https://recherche-entreprises.api.gouv.fr https://ntfy.sh; frame-src https:">
 <title>Impulsion Prod</title>
 <!-- IMPULSION-APP-MOBILE-v2 : application complète (téléphone) -->
 <meta name="theme-color" content="#080d10"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Impulsion Prod"><link rel="apple-touch-icon" href="icon-192.png"><link rel="icon" href="icon-192.png">
@@ -401,6 +401,12 @@ body.role-com #nav a:not([data-nav="gallery"]):not([data-nav="accounts"]){displa
 .un-hist{display:flex;flex-direction:column;gap:4px;max-height:240px;overflow:auto;font-size:13px}
 body.role-stock #nav a:not([data-nav="scan"]):not([data-nav="units"]):not([data-nav="accounts"]){display:none}
 
+/* ---- Tableau de bord (v4.7) ---- */
+.dash-tip{position:fixed;z-index:1200;pointer-events:none;background:var(--panel3);border:1px solid var(--line2);border-radius:8px;padding:6px 10px;font-size:12.5px;color:var(--text);box-shadow:var(--shadow);display:none;max-width:320px}
+.dash-svg rect[data-tip]:hover{opacity:.85}
+.dash-hb{display:grid;grid-template-columns:minmax(90px,38%) 1fr auto;gap:10px;align-items:center;padding:4px 0}
+.dash-track{display:inline-block;width:100%;max-width:280px;height:10px;background:var(--panel2);border-radius:5px;overflow:hidden;vertical-align:middle}.dash-track i{display:block;height:100%;background:#338ced;border-radius:0 4px 4px 0}
+
 </style>
 </head>
 <body>
@@ -415,6 +421,7 @@ body.role-stock #nav a:not([data-nav="scan"]):not([data-nav="units"]):not([data-
       <a data-nav="catalog"><span class="ic">▦</span>Catalogue</a>
       <a data-nav="stock"><span class="ic">▤</span>Stock & dispo</a>
       <a data-nav="planning"><span class="ic">▭</span>Planning</a>
+      <a data-nav="dashboard"><span class="ic">📈</span>Tableau de bord</a>
       <a data-nav="projects"><span class="ic">✦</span>Projets</a>
       <a data-nav="quotes"><span class="ic">💶</span>Devis</a>
       <a data-nav="invoices"><span class="ic">📄</span>Factures</a>
@@ -490,7 +497,7 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.6.0';
+const APP_VERSION = '4.7.0';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -510,7 +517,7 @@ const CATEGORIES = {
 const STATUSES = { concept: 'Concept', option: 'Option', confirme: 'Confirmé', annule: 'Annulé' };
 const OLD_STATUS = { devis: 'option', encours: 'confirme', termine: 'confirme' }; // v4.0 : 4 statuts (concept / option / confirmé / annulé)
 /* Catégories de projet (p.cat) — « Vente » = projet de vente : aucun stock réservé, dalles hors catalogue possibles */
-const PROJECT_CATS = { seche: { l: 'Location sèche', ic: '📦', c: '#5b8cff' }, presta: { l: 'Presta', ic: '🎛️', c: '#19a6cc' }, longue: { l: 'Location longue durée', ic: '🗓️', c: '#b07cff' }, vente: { l: 'Vente', ic: '💼', c: '#ffb547' } };
+const PROJECT_CATS = { seche: { l: 'Location sèche', ic: '📦', c: '#338ced' }, presta: { l: 'Presta', ic: '🎛️', c: '#e76624' }, longue: { l: 'Location longue durée', ic: '🗓️', c: '#00a888' }, vente: { l: 'Vente', ic: '💼', c: '#d28e05' } };
 const catOf = (p) => (p && p.cat && PROJECT_CATS[p.cat] ? p.cat : p && p.sale ? 'vente' : '');
 const catTag = (p) => { const k = catOf(p); const c = PROJECT_CATS[k]; return c ? `<span class="tag" style="background:${c.c}22;color:${c.c};border:1px solid ${c.c}55" title="${k === 'vente' ? 'Vente : aucun stock réservé' : c.l}">${c.ic} ${c.l}</span>` : ''; };
 const ANGLES = [-15, -10, -5, 0, 5, 10, 15];
@@ -5223,7 +5230,7 @@ function vAccounts() {
   <div class="grid g2">
   <div class="card"><h3>👥 Comptes</h3>
     ${list.length ? `<div class="acc-list">${list.map((u) => `<div class="acc-row">${avatar(u, 40)}<div style="flex:1"><b>${esc(u.name)}</b> ${me && me.id === u.id ? '<span class="tiny" style="color:#3ecf8e">● c\'est vous</span>' : ''}<div class="tiny muted">${esc(u.title || '')} · ${u.pwd ? '🔒 mot de passe' : '🔓 sans mot de passe'} · ${lastAct(u)}</div></div>
-      ${SPACE_ROLES[u.role] ? `<button class="sm ${u.space ? '' : 'primary'}" data-act="spaceOpen" data-id="${u.id}" title="Lien sécurisé : la personne ne reçoit que sa partie">🔒 ${u.space ? 'Accès sécurisé ✔' : 'Créer l\'accès sécurisé'}</button>` : ''}<button class="sm" data-act="userEdit" data-id="${u.id}">✎ Modifier</button>${me && me.id !== u.id ? `<button class="sm ghost" data-act="userDel" data-id="${u.id}">✕</button>` : ''}</div>`).join('')}</div>
+      <button class="sm ${u.notif ? '' : 'ghost'}" data-act="notifOpen" data-id="${u.id}" title="Notifications sur le téléphone">🔔${u.notif ? ' ✔' : ''}</button>${SPACE_ROLES[u.role] ? `<button class="sm ${u.space ? '' : 'primary'}" data-act="spaceOpen" data-id="${u.id}" title="Lien sécurisé : la personne ne reçoit que sa partie">🔒 ${u.space ? 'Accès sécurisé ✔' : 'Créer l\'accès sécurisé'}</button>` : ''}<button class="sm" data-act="userEdit" data-id="${u.id}">✎ Modifier</button>${me && me.id !== u.id ? `<button class="sm ghost" data-act="userDel" data-id="${u.id}">✕</button>` : ''}</div>`).join('')}</div>
       <div class="row" style="margin-top:12px"><button class="primary" data-act="userNew">＋ Ajouter un compte</button></div>`
     : `<div class="alert">Aucun compte pour l'instant : l'application s'ouvre directement. Créez votre compte, puis celui de votre patron : chaque modification sera signée (historique « qui a fait quoi »).</div>
       <div class="row" style="margin-top:12px"><button class="primary" data-act="userNew">＋ Créer mon compte</button></div>`}
@@ -20116,6 +20123,158 @@ function materielChange(t) {
 document.addEventListener('input', (e) => { if (e.target.dataset && e.target.dataset.unq !== undefined) { ui.unQ = e.target.value; const pos = e.target.selectionStart; render(); const n = document.querySelector('[data-unq]'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } } });
 
 ;
+/* js/dash.js */
+/* =====================================================================
+   TABLEAU DE BORD (patron) — CA par mois et par catégorie, options en attente, occupation du matériel, clients
+   NOTIFICATIONS SUR LE TÉLÉPHONE — via l'appli gratuite « ntfy » (iPhone / Android) : chaque compte choisit ses alertes.
+   ===================================================================== */
+const MONTHS_S = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+const NOCAT = { l: 'Non classé', ic: '·', c: '#7d8b93' };
+const catInfo = (k) => PROJECT_CATS[k] || NOCAT;
+/* chiffre d'affaires « signé » d'un projet : facturé (hors avoirs annulés) sinon devis accepté / projet confirmé */
+function dashRevenue(p) { if (p.status === 'annule') return 0; const F = projectFinance(p); if (F.billed) return F.billed; if (p.status === 'confirme' || (p.quote && p.quote.state === 'accepte')) return p.quote ? quoteTotals(p.quote).ht : 0; return 0; }
+function dashYear(y) {
+  const cats = [...Object.keys(PROJECT_CATS), '']; const M = Array.from({ length: 12 }, () => Object.fromEntries(cats.map((k) => [k, 0])));
+  const fc = ui.projCat || 'all';
+  Store.db.projects.forEach((p) => { if (!(p.start || '').startsWith(String(y)) || (fc !== 'all' && catOf(p) !== fc)) return; const v = dashRevenue(p); if (!v) return; M[+p.start.slice(5, 7) - 1][catOf(p) || ''] += v; });
+  return { cats, M, tot: M.map((m) => Object.values(m).reduce((a, b) => a + b, 0)) };
+}
+function monthChartHTML(y) {
+  const A = dashYear(y); const B = dashYear(y - 1); const max = Math.max(1, ...A.tot, ...B.tot); const W = 760, H = 250, L = 56, Rr = 8, T = 12, Bm = 28; const bw = (W - L - Rr) / 12;
+  const nice = (v) => { const p = Math.pow(10, Math.floor(Math.log10(v))); return Math.ceil(v / p / (v / p > 5 ? 2 : 1)) * p * (v / p > 5 ? 2 : 1); }; const top = nice(max); const yy = (v) => T + (H - T - Bm) * (1 - v / top);
+  let g = ''; for (let i = 0; i <= 4; i++) { const v = top * i / 4; g += `<line x1="${L}" x2="${W - Rr}" y1="${yy(v)}" y2="${yy(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L - 6}" y="${yy(v) + 4}" text-anchor="end" font-size="10" fill="var(--muted)">${v >= 1000 ? fmt(v / 1000) + ' k' : fmt(v)}</text>`; }
+  let bars = '';
+  A.M.forEach((m, i) => {
+    const x = L + i * bw + bw * 0.2; const w = bw * 0.6; let acc = 0; const segs = A.cats.filter((k) => m[k] > 0);
+    bars += `<rect x="${L + i * bw}" y="${T}" width="${bw}" height="${H - T - Bm}" fill="transparent" data-tip="${esc(`${MONTHS_S[i]} ${y} : ${eur(A.tot[i])} HT${B.tot[i] ? ` · ${y - 1} : ${eur(B.tot[i])}` : ''}`)}" style="pointer-events:${A.tot[i] || B.tot[i] ? 'all' : 'none'}"/>`;
+    segs.forEach((k, j) => { const v = m[k]; const y1 = yy(acc + v), y0 = yy(acc); const h = Math.max(0, y0 - y1 - (j < segs.length - 1 ? 2 : 0)); const c = catInfo(k);
+      bars += `<rect x="${x}" y="${y1 + (j < segs.length - 1 ? 2 : 0)}" width="${w}" height="${h}" rx="${j === segs.length - 1 ? 4 : 0}" fill="${c.c}" data-tip="${esc(`${MONTHS_S[i]} ${y} · ${c.l} : ${eur(v)} HT`)}"/>`; acc += v; });
+    if (B.tot[i]) bars += `<line x1="${x - 3}" x2="${x + w + 3}" y1="${yy(B.tot[i])}" y2="${yy(B.tot[i])}" stroke="var(--text)" stroke-width="2" stroke-dasharray="3 2" opacity=".55" data-tip="${esc(`${MONTHS_S[i]} ${y - 1} : ${eur(B.tot[i])} HT`)}"/>`;
+    bars += `<text x="${L + i * bw + bw / 2}" y="${H - 10}" text-anchor="middle" font-size="11" fill="var(--muted)">${MONTHS_S[i]}</text>`;
+  });
+  const used = A.cats.filter((k) => A.M.some((m) => m[k] > 0));
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-height:300px;display:block" class="dash-svg">${g}${bars}</svg>
+    <div class="row" style="gap:14px;margin-top:6px">${used.map((k) => `<span class="small"><span class="dot" style="background:${catInfo(k).c}"></span>${esc(catInfo(k).l)}</span>`).join('')}<span class="small muted"><span style="display:inline-block;width:16px;border-top:2px dashed var(--muted);vertical-align:middle;margin-right:4px"></span>${y - 1}</span></div>`;
+}
+function occupation(from, to) {
+  const days = Math.max(1, rangeDays(from, to).length); const qd = {}, sub = {}, rev = {};
+  Store.db.projects.forEach((p) => { if (p.sale || p.status !== 'confirme' || !p.start) return; const a = p.start > from ? p.start : from; const b = (p.end || p.start) < to ? (p.end || p.start) : to; if (a > b) return; const d = rangeDays(a, b).length;
+    projectUsage(p).forEach((u, pid) => { qd[pid] = (qd[pid] || 0) + u.qty * d; });
+    (p.sublets || []).filter((s) => s.productId && s.status !== 'annule').forEach((s) => { sub[s.productId] = (sub[s.productId] || 0) + num(s.qty) * d; });
+    if (p.quote) { const q = p.quote; q.lines.filter((l) => l.b === 'prod' && l.productId).forEach((l) => { rev[l.productId] = (rev[l.productId] || 0) + lineHT(l) * (1 - num((q.bucketDisc || {}).prod) / 100); }); } });
+  return Store.db.products.filter((x) => !x.custom && num(x.stock) > 0).map((x) => { const occ = qd[x.id] ? qd[x.id] / (num(x.stock) * days) : 0;
+    return { x, occ, qd: qd[x.id] || 0, sub: sub[x.id] || 0, rev: rev[x.id] || 0, perUnit: (rev[x.id] || 0) / num(x.stock), broken: brokenQty(x.id) }; }).sort((a, b) => b.occ - a.occ);
+}
+function vDashboard() {
+  const y = +(ui.dashYear || new Date().getFullYear()); const fc = ui.projCat || 'all'; const yS = String(y);
+  const P = Store.db.projects.filter((p) => (p.start || '').startsWith(yS) && (fc === 'all' || catOf(p) === fc));
+  const signed = P.reduce((a, p) => a + dashRevenue(p), 0); const signedN1 = Store.db.projects.filter((p) => (p.start || '').startsWith(String(y - 1)) && (fc === 'all' || catOf(p) === fc)).reduce((a, p) => a + dashRevenue(p), 0);
+  const inv = invoices().filter((x) => x.status === 'emise' && (x.date || '').startsWith(yS)); const billed = inv.filter((x) => invState(x) !== 'annulee' || x.kind === 'avoir').reduce((a, x) => a + invTotals(x).ht, 0);
+  const cashed = inv.filter((x) => x.kind !== 'avoir').reduce((a, x) => a + invPaid(x), 0); const due = invoices().filter((x) => ['attente', 'partielle', 'retard'].includes(invState(x))).reduce((a, x) => a + invRest(x), 0);
+  const pend = Store.db.projects.filter((p) => p.status !== 'annule' && p.quote && p.quote.state === 'envoye' && (fc === 'all' || catOf(p) === fc)).sort((a, b) => (a.quote.sentAt || '').localeCompare(b.quote.sentAt || ''));
+  const pendHT = pend.reduce((a, p) => a + quoteTotals(p.quote).ht, 0); const concepts = Store.db.projects.filter((p) => p.status === 'concept' && (fc === 'all' || catOf(p) === fc));
+  const done = P.filter((p) => p.status === 'confirme' && (p.end || p.start) < todayISO()).map((p) => projectFinance(p)).filter((F) => F.revenue); const mg = done.reduce((a, F) => a + F.margin, 0); const mgBase = done.reduce((a, F) => a + F.revenue, 0);
+  const to = todayISO(), from = addDays(to, -364); const occ = occupation(from, to); const per = ui.dashOcc || 'top';
+  const occL = per === 'low' ? occ.slice().reverse().slice(0, 12) : occ.slice(0, 12);
+  const byCli = {}; P.forEach((p) => { const v = dashRevenue(p); if (!v) return; const k = clientName(clientOf(p)) || p.client || '—'; byCli[k] = (byCli[k] || 0) + v; }); const cli = Object.entries(byCli).sort((a, b) => b[1] - a[1]).slice(0, 8); const cliMax = Math.max(1, ...cli.map((c) => c[1]));
+  const years = [...new Set(Store.db.projects.map((p) => +(p.start || '').slice(0, 4)).filter(Boolean))].sort((a, b) => b - a); if (!years.includes(y)) years.unshift(y);
+  const delta = signedN1 ? (signed - signedN1) / signedN1 * 100 : null;
+  return `<div class="page-head"><div><h1>📈 Tableau de bord</h1><div class="sub">Chiffre d'affaires, options en attente, occupation du matériel</div></div>
+    <div class="row"><select data-ui-sel="dashYear">${years.map((v) => `<option ${v === y ? 'selected' : ''}>${v}</option>`).join('')}</select><select data-ui-sel="projCat"><option value="all">Toutes catégories</option>${Object.entries(PROJECT_CATS).map(([k, c]) => `<option value="${k}" ${fc === k ? 'selected' : ''}>${c.ic} ${c.l}</option>`).join('')}</select></div></div>
+  <div class="grid g4" style="margin-bottom:16px">
+    <div class="card kpi"><div class="l">CA signé ${y} (HT)</div><div class="v" style="font-size:26px">${eur(signed)}</div><div class="small muted">${delta == null ? 'facturé, sinon devis accepté' : `${delta >= 0 ? '▲' : '▼'} ${fmt(Math.abs(delta), 0)} % vs ${y - 1} (${eur(signedN1)})`}</div></div>
+    <div class="card kpi"><div class="l">Options en attente (HT)</div><div class="v" style="font-size:26px">${eur(pendHT)}</div><div class="small muted">${pend.length} devis envoyé(s) · ${concepts.length} concept(s)</div></div>
+    <div class="card kpi"><div class="l">Facturé ${y} / encaissé</div><div class="v" style="font-size:22px">${eur(billed)} HT</div><div class="small muted">encaissé ${eur(cashed)} TTC · reste ${eur(due)}</div></div>
+    <div class="card kpi"><div class="l">Marge réelle (projets terminés)</div><div class="v" style="font-size:26px;color:${mg >= 0 ? 'var(--ok)' : 'var(--bad)'}">${mgBase ? fmt(mg / mgBase * 100, 1) + ' %' : '—'}</div><div class="small muted">${eur(mg)} sur ${done.length} projet(s)</div></div></div>
+  <div class="card" style="margin-bottom:16px"><h3>CA signé par mois — ${y}${fc !== 'all' ? ' · ' + esc(PROJECT_CATS[fc].l) : ''}</h3>${monthChartHTML(y)}
+    <details style="margin-top:8px"><summary class="small muted">Voir le tableau</summary><table style="margin-top:6px"><tr><th>Mois</th>${[...Object.keys(PROJECT_CATS), ''].map((k) => `<th class="num">${esc(catInfo(k).l)}</th>`).join('')}<th class="num">Total ${y}</th><th class="num">${y - 1}</th></tr>${(() => { const A = dashYear(y); const B = dashYear(y - 1); return A.M.map((m, i) => `<tr><td>${MONTHS_S[i]}</td>${A.cats.map((k) => `<td class="num">${m[k] ? eur(m[k]) : ''}</td>`).join('')}<td class="num"><b>${eur(A.tot[i])}</b></td><td class="num muted">${B.tot[i] ? eur(B.tot[i]) : ''}</td></tr>`).join(''); })()}</table></details></div>
+  <div class="grid g2" style="margin-bottom:16px"><div class="card"><h3>⏳ Options en attente de réponse</h3>${pend.length ? `<table>${pend.map((p) => { const d = p.quote.sentAt ? Math.floor((Date.now() - Date.parse(p.quote.sentAt)) / 864e5) : null; return `<tr class="click" data-act="openQuoteOf" data-id="${p.id}"><td><b>${esc(p.name)}</b><div class="tiny muted">${esc(clientName(clientOf(p)) || p.client || '')} · ${fmtDate(p.start)}</div></td><td class="num">${eur(quoteTotals(p.quote).ht)}</td><td class="num small" style="color:${d != null && d > 10 ? 'var(--warn)' : 'var(--muted)'}">${d != null ? `envoyé il y a ${d} j` : ''}</td></tr>`; }).join('')}</table>` : '<div class="small muted">Aucun devis en attente.</div>'}
+      ${concepts.length ? `<div class="small muted" style="margin-top:8px">+ ${concepts.length} projet(s) en concept (devis pas encore envoyé) : ${concepts.slice(0, 5).map((p) => esc(p.name)).join(', ')}${concepts.length > 5 ? '…' : ''}</div>` : ''}</div>
+    <div class="card"><h3>🤝 Meilleurs clients ${y}</h3>${cli.length ? cli.map(([k, v]) => `<div class="dash-hb" data-tip="${esc(`${k} : ${eur(v)} HT`)}"><span class="small">${esc(k)}</span><span class="dash-track"><i style="width:${v / cliMax * 100}%"></i></span><span class="small num">${eur(v)}</span></div>`).join('') : '<div class="small muted">Pas encore de CA signé.</div>'}</div></div>
+  <div class="card flat"><div class="row" style="justify-content:space-between;padding:14px 16px 6px"><div><h3 style="margin:0">📦 Occupation du matériel — 12 derniers mois</h3><div class="tiny muted">Part du stock sortie sur les projets confirmés (pièces × jours) · CA des devis par pièce en stock · jours de sous-location</div></div>
+      <div class="seg"><button class="${per === 'top' ? 'on' : ''}" data-act="dashOcc" data-v="top">Les plus utilisés</button><button class="${per === 'low' ? 'on' : ''}" data-act="dashOcc" data-v="low">Les moins utilisés</button></div></div>
+    <table><tr><th>Produit</th><th class="num">Stock</th><th style="width:34%">Occupation</th><th class="num">CA / pièce</th><th class="num">Sous-loué</th><th>Conseil</th></tr>
+    ${occL.map((o) => { const pc = Math.min(100, o.occ * 100); const tip = o.sub > 0 || o.occ > 0.7 ? '<span class="tag warn">🛒 À racheter ?</span>' : o.occ < 0.08 && num(o.x.stock) > 0 ? '<span class="tag">💤 Peu utilisé : revendre ?</span>' : '';
+      return `<tr data-tip="${esc(`${o.x.ref} : ${fmt(pc, 1)} % d'occupation · ${fmt(o.qd)} pièces×jours`)}"><td><b>${esc(o.x.ref)}</b> <span class="small">${esc(o.x.name)}</span>${o.broken ? `<div class="tiny" style="color:var(--bad)">${o.broken} en panne / SAV</div>` : ''}</td><td class="num">${num(o.x.stock)}</td><td><span class="dash-track"><i style="width:${pc}%"></i></span> <span class="small">${fmt(pc, pc < 10 ? 1 : 0)} %</span></td><td class="num small">${o.rev ? eur(o.perUnit) : '—'}</td><td class="num small">${o.sub ? fmt(o.sub) + ' pc×j' : ''}</td><td>${tip}</td></tr>`; }).join('')}</table></div>`;
+}
+/* infobulle des graphiques */
+document.addEventListener('mousemove', (e) => {
+  const t = e.target.closest && e.target.closest('[data-tip]'); let tip = document.getElementById('dashTip');
+  if (!t || !t.closest('#main')) { if (tip) tip.style.display = 'none'; return; }
+  if (!tip) { tip = document.createElement('div'); tip.id = 'dashTip'; tip.className = 'dash-tip'; document.body.appendChild(tip); }
+  tip.textContent = t.dataset.tip; tip.style.display = 'block'; const x = Math.min(e.clientX + 14, window.innerWidth - tip.offsetWidth - 8); tip.style.left = x + 'px'; tip.style.top = (e.clientY + 16) + 'px';
+});
+
+/* ---------- Notifications sur le téléphone (ntfy) ---------- */
+const NOTIF_EV = { qa: '✅ Devis accepté par le client', qr: '❌ Devis refusé', ind: '🙅 Technicien indisponible / qui refuse', val: '👍 Technicien qui valide', tk: '🧾 Ticket envoyé par un technicien', ph: '📷 Photos envoyées par un technicien', late: '⏰ Facture en retard de paiement', paid: '💶 Facture payée', pan: '⚠ Panne signalée sur du matériel' };
+const NOTIF_DEF = { qa: true, qr: true, ind: true, val: false, tk: true, ph: false, late: true, paid: false, pan: true };
+const NOTIF_ROLE_DEF = { compta: { late: true, paid: true }, com: { ph: true }, stock: { pan: true } };
+const ntfyUrl = (topic) => `https://ntfy.sh/${encodeURIComponent(topic)}`;
+async function ntfySend(topic, title, message, click) {
+  const body = JSON.stringify({ topic, title, message, click: click || undefined, tags: [] });
+  try { const r = await fetch('https://ntfy.sh/', { method: 'POST', body }); if (r.ok) return true; } catch (e) { /* CORS / réseau : on passe par le lanceur */ }
+  if (window.desktop && window.desktop.remoteGet) { await window.desktop.remoteGet(`${ntfyUrl(topic)}/publish?title=${encodeURIComponent(title)}&message=${encodeURIComponent(message)}${click ? '&click=' + encodeURIComponent(click) : ''}`); return true; }
+  throw new Error('ntfy.sh injoignable');
+}
+/* événements à signaler : calculés à partir des données (le poste principal envoie, une seule fois par événement) */
+function notifEvents() {
+  const E = [];
+  Store.db.projects.forEach((p) => {
+    const q = p.quote; if (q && q.state === 'accepte' && q.acceptedAt) E.push({ k: `qa:${p.id}:${q.acceptedAt}`, ev: 'qa', t: `Devis accepté : ${p.name}`, m: `${q.number} · ${eur(quoteTotals(q).ht)} HT${q.acceptedVia ? ' · ' + q.acceptedVia : ''}` });
+    if (q && q.state === 'refuse') E.push({ k: `qr:${p.id}:${q.versions && q.versions[0] ? q.versions[0].at : ''}`, ev: 'qr', t: `Devis refusé : ${p.name}`, m: `${q.number}${q.clientComment ? ' · « ' + q.clientComment + ' »' : ''}` });
+    p.crew.forEach((r) => { const t = getTech(r.techId); const n = t ? techName(t) : 'Technicien';
+      if (r.status === 'indispo') E.push({ k: `ind:${r.id}`, ev: 'ind', t: `${n} indisponible`, m: `${p.name} (${fmtDate(p.start)})` });
+      if (r.status === 'valide') E.push({ k: `val:${r.id}`, ev: 'val', t: `${n} a validé`, m: `${p.name} (${fmtDate(p.start)})` }); });
+  });
+  tickets().filter((x) => x.src === 'tech').forEach((x) => { const p = getProject(x.projectId); E.push({ k: `tk:${x.id}`, ev: 'tk', t: `Ticket de ${x.by || 'un technicien'} : ${eur(x.ttc)}`, m: `${(TICKET_CATS[x.cat] || {}).l || ''}${p ? ' · ' + p.name : ' · hors projet'}${x.payer === 'tech' ? ' · à rembourser' : ''}` }); });
+  const ph = {}; photos().filter((x) => x.src === 'tech').forEach((x) => { const k = `${x.projectId}:${(x.at || '').slice(0, 10)}`; ph[k] = ph[k] || { n: 0, by: x.by, p: getProject(x.projectId) }; ph[k].n++; });
+  Object.entries(ph).forEach(([k, v]) => E.push({ k: `ph:${k}:${v.n >= 10 ? 10 : v.n >= 3 ? 3 : 1}`, ev: 'ph', t: `${v.n} photo(s) de ${v.by || 'un technicien'}`, m: v.p ? v.p.name : '' }));
+  invoices().filter((x) => x.status === 'emise' && x.kind !== 'avoir').forEach((x) => { const s = invState(x); const p = getProject(x.projectId);
+    if (s === 'retard') E.push({ k: `late:${x.id}:${x.dueDate}`, ev: 'late', t: `Facture en retard : ${x.number}`, m: `${clientName(x.client || {})} · reste ${eur(invRest(x))} · échéance ${fmtDate(x.dueDate)}` });
+    if (s === 'payee') E.push({ k: `paid:${x.id}`, ev: 'paid', t: `Facture payée : ${x.number}`, m: `${clientName(x.client || {})} · ${eur(invTotals(x).ttc)} TTC${p ? ' · ' + p.name : ''}` }); });
+  units().forEach((u) => (u.history || []).filter((h) => h.ev === 'panne').slice(0, 3).forEach((h) => E.push({ k: `pan:${u.id}:${h.at}`, ev: 'pan', t: `Panne : ${u.code} ${(getProduct(u.productId) || {}).ref || ''}`, m: `${h.note || ''}${h.by ? ' · ' + h.by : ''}` })));
+  return E;
+}
+const notifState = { busy: false };
+async function notifRun() {
+  const U = users().filter((u) => u.notif && u.notif.topic); if (!U.length || !isAutoLeader() || notifState.busy) return;
+  notifState.busy = true; const st = Store.db.settings; const sent = new Set(st.notifSent || []); let n = 0;
+  try {
+    const E = notifEvents();
+    if (!st.notifSeeded) { st.notifSent = E.map((e) => e.k).slice(-3000); st.notifSeeded = true; Store.save(); return; } // 1re fois : on ne renvoie pas tout l'historique
+    for (const e of E) { if (sent.has(e.k)) continue; sent.add(e.k);
+      for (const u of U) { const pref = Object.assign({}, NOTIF_DEF, NOTIF_ROLE_DEF[u.role] ? Object.fromEntries(Object.keys(NOTIF_DEF).map((k) => [k, !!NOTIF_ROLE_DEF[u.role][k]])) : {}, u.notif.ev || {}); if (!pref[e.ev]) continue;
+        try { await ntfySend(u.notif.topic, e.t, e.m || ' '); n++; } catch (er) { /* réessai impossible : on n'insiste pas */ } } }
+    st.notifSent = [...sent].slice(-3000); Store.save();
+  } finally { notifState.busy = false; }
+  return n;
+}
+setTimeout(() => { notifRun().catch(() => {}); setInterval(() => notifRun().catch(() => {}), 2 * 60000); }, 45000);
+function notifModalHTML(u) {
+  const N = u.notif || {}; const pref = Object.assign({}, NOTIF_DEF, NOTIF_ROLE_DEF[u.role] ? Object.fromEntries(Object.keys(NOTIF_DEF).map((k) => [k, !!NOTIF_ROLE_DEF[u.role][k]])) : {}, N.ev || {});
+  return `<h2>🔔 Notifications sur le téléphone — ${esc(u.name)}</h2>
+    ${N.topic ? `<div class="grid g2" style="align-items:start;margin-top:8px"><div class="small" style="line-height:1.7">
+        <b>1.</b> Installez l'appli gratuite <b>ntfy</b> (App Store ou Google Play).<br><b>2.</b> Dans ntfy : <b>＋</b> → « S'abonner » → sujet :<div class="row" style="margin:6px 0"><input value="${esc(N.topic)}" readonly style="flex:1;font-family:monospace" onclick="this.select()"><button class="sm" data-act="notifCopy" data-id="${u.id}">📋</button></div>
+        (ou scannez le QR code avec le téléphone)<br><b>3.</b> Autorisez les notifications, puis cliquez « Tester ».</div><div style="width:150px;background:#fff;padding:8px;border-radius:10px;margin-left:auto">${qrSVG(ntfyUrl(N.topic), 150)}</div></div>
+      <h3 style="margin-top:12px">Alertes reçues</h3><div class="grid g2">${Object.entries(NOTIF_EV).map(([k, l]) => `<label class="row small" style="gap:8px"><input type="checkbox" data-notifev="${k}" data-uid="${u.id}" ${pref[k] ? 'checked' : ''}>${l}</label>`).join('')}</div>
+      <div class="tiny muted" style="margin-top:10px">Envoyées par le poste principal (2 min environ après l'événement). Le sujet est secret : ne le partagez pas (qui le connaît peut lire les alertes).</div>`
+      : `<div class="small" style="margin-top:8px">Recevez sur votre téléphone : devis accepté, ticket reçu, technicien qui refuse, facture en retard… grâce à l'appli gratuite <b>ntfy</b> (iPhone et Android), sans compte à créer.</div>`}
+    <div class="modal-actions">${N.topic ? '<button class="danger" data-act="notifOff" data-id="' + u.id + '" style="margin-right:auto">Désactiver</button><button data-act="notifTest" data-id="' + u.id + '">📨 Tester</button>' : ''}<button data-act="closeModal">Fermer</button>${N.topic ? '' : `<button class="primary" data-act="notifOn" data-id="${u.id}">Activer</button>`}</div>`;
+}
+const dashActions = {
+  dashOcc(el) { ui.dashOcc = el.dataset.v; render(); },
+  notifOpen(el) { const u = getUser(el.dataset.id); if (u) openModal(notifModalHTML(u)); },
+  notifOn(el) { const u = getUser(el.dataset.id); u.notif = { topic: 'impulsion-' + randToken(18).toLowerCase(), ev: {} }; Store.save(); openModal(notifModalHTML(u)); },
+  notifOff(el) { const u = getUser(el.dataset.id); if (!confirm('Désactiver les notifications de ce compte ?')) return; delete u.notif; Store.save(); openModal(notifModalHTML(u)); if (ui.view === 'accounts') render(); },
+  notifCopy(el) { const u = getUser(el.dataset.id); copyText(u.notif.topic); toast('Sujet copié 📋'); },
+  async notifTest(el) { const u = getUser(el.dataset.id); try { await ntfySend(u.notif.topic, '🔔 Impulsion Prod', `Les notifications fonctionnent pour ${u.name} ✔`); toast('Notification envoyée : regardez le téléphone'); } catch (e) { toast(e.message, 'bad'); } }
+};
+function dashChange(t) {
+  if (t.dataset.notifev) { const u = getUser(t.dataset.uid); if (u && u.notif) { u.notif.ev = Object.assign({}, u.notif.ev || {}, { [t.dataset.notifev]: t.checked }); Store.save(); } return true; }
+  return false;
+}
+
+;
 /* js/views.js */
 /* =====================================================================
    VIEWS — interface, navigation, actions
@@ -20138,7 +20297,7 @@ function render() {
     const v = a.dataset.nav; a.classList.toggle('on', v === ui.view || (v === 'projects' && (ui.view === 'project' || ui.view === 'screen' || ui.view === 'scene' || ui.view === 'roadmap' || ui.view === 'report')) || (v === 'quotes' && ui.view === 'quote') || (v === 'invoices' && ui.view === 'invoice'));
   });
   if (RV && ui.view === 'accounts') { const u = curUser(); $main().innerHTML = `<div class="page-head"><div><h1>👤 ${esc(u.name)}</h1><div class="sub">${ROLE_LABEL[userRole()]}</div></div></div><div class="card"><button data-act="logout">⏏ Se déconnecter</button> <button data-nav-go="${RV[0]}">${isCom() ? '📷 Galerie' : userRole() === 'stock' ? '📷 Scan' : '🧾 Factures'}</button></div>`; return; }
-  const V = { home: vHome, catalog: vCatalog, stock: vStock, planning: vPlanning, projects: vProjects, project: vProject, screen: vScreen, settings: vSettings, team: vTeam, vehicles: vVehicles, scene: vScene, roadmap: vRoadmap, accounts: vAccounts, journal: vJournal, clients: vClients, quote: vQuote, quotes: vQuotes, company: vCompany, invoices: vInvoices, invoice: vInvoice, gallery: vGallery, tickets: vTickets, report: vReport, profit: vProfit, units: vUnits, scan: vScan }[ui.view] || vHome;
+  const V = { home: vHome, catalog: vCatalog, stock: vStock, planning: vPlanning, projects: vProjects, project: vProject, screen: vScreen, settings: vSettings, team: vTeam, vehicles: vVehicles, scene: vScene, roadmap: vRoadmap, accounts: vAccounts, journal: vJournal, clients: vClients, quote: vQuote, quotes: vQuotes, company: vCompany, invoices: vInvoices, invoice: vInvoice, gallery: vGallery, tickets: vTickets, report: vReport, profit: vProfit, units: vUnits, scan: vScan, dashboard: vDashboard }[ui.view] || vHome;
   $main().innerHTML = V();
   afterRender();
 }
@@ -20863,7 +21022,7 @@ function exportPDF(p, screens) {
 
 /* =====================================================================
    ÉVÉNEMENTS GLOBAUX
-   ===================================================================== */Object.assign(actions, clientActions, devisActions, factureActions, photoActions, spaceActions, materielActions, { projNewClient() { readProjectModal(); ui.projDraft = ui.edit; clientActions.clientNew({ dataset: { back: 'project' } }); } }, teamActions, replyActions, sceneActions, boardActions, boardMapActions, visualsActions, decoActions, linkActions, archActions, venueActions, prodFileActions, customActions, espaceActions, journalRecoverActions, updateActions, { async moveDataLocal() { try { const r = await window.desktop.moveData(Store.serialize()); Store.path = r.path; Store.onedrive = false; document.getElementById('dataPath').textContent = r.path; closeModal(); await Store.saveNow(); render(); toast('Données déplacées sur ce PC ✔ ' + r.dir); } catch (e) { toast('Déplacement impossible : ' + e.message, 'bad'); } } }, roadmapActions, calActions, pagesActions, accountActions, syncActions);
+   ===================================================================== */Object.assign(actions, clientActions, devisActions, factureActions, photoActions, spaceActions, materielActions, dashActions, { projNewClient() { readProjectModal(); ui.projDraft = ui.edit; clientActions.clientNew({ dataset: { back: 'project' } }); } }, teamActions, replyActions, sceneActions, boardActions, boardMapActions, visualsActions, decoActions, linkActions, archActions, venueActions, prodFileActions, customActions, espaceActions, journalRecoverActions, updateActions, { async moveDataLocal() { try { const r = await window.desktop.moveData(Store.serialize()); Store.path = r.path; Store.onedrive = false; document.getElementById('dataPath').textContent = r.path; closeModal(); await Store.saveNow(); render(); toast('Données déplacées sur ce PC ✔ ' + r.dir); } catch (e) { toast('Déplacement impossible : ' + e.message, 'bad'); } } }, roadmapActions, calActions, pagesActions, accountActions, syncActions);
 
 function bindEvents() {
   document.addEventListener('click', (e) => {
@@ -20890,6 +21049,7 @@ function bindEvents() {
     if (facturesChange(t)) return;
     if (photosChange(t)) return;
     if (materielChange(t)) return;
+    if (dashChange(t)) return;
     if (teamChange(t)) return;
     if (sceneChange(t)) return;
     if (decoChange(t)) return;
