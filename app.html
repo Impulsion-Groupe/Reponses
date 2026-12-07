@@ -383,6 +383,7 @@ body.role-com #nav a:not([data-nav="gallery"]):not([data-nav="accounts"]){displa
 .ev-info{font-size:12.5px;color:var(--muted);line-height:1.6}.ev-info.big{font-size:14px}.ev-info div{color:var(--text)}
 .ev-card .ph-strip img{width:92px;height:70px}
 .ac-it.on{background:rgba(25,166,204,.22)}
+.sol-chip{display:inline-flex;align-items:center;gap:4px;background:rgba(25,166,204,.15);border:1px solid rgba(25,166,204,.5);border-radius:20px;padding:2px 4px 2px 10px;font-size:12.5px}.sol-chip button{padding:0 6px;min-height:0}
 
 </style>
 </head>
@@ -470,7 +471,7 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.4.1';
+const APP_VERSION = '4.4.2';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -1765,6 +1766,7 @@ function fleetSection(p) {
 
 /* ---------- Modale : solliciter ---------- */
 function solicitHTML() {
+  setTimeout(solFilter, 0); // garde la recherche en cours quand la fenêtre se redessine
   const p = curProject(); const s = ui.sol; const st = Store.db.settings;
   const days = [...new Set([...projectDays(p), ...s.dates])].sort();
   const inProject = new Set(p.crew.map((r) => r.techId));
@@ -1786,12 +1788,14 @@ function solicitHTML() {
   <h3 style="margin-top:14px">Horaires (facultatif)</h3>${hoursEditorHTML(s.hours, s.dates, 'sol')}
   <datalist id="skillList2">${(st.skills || []).map((k) => `<option value="${esc(k)}">`).join('')}</datalist>
   <h3 style="margin-top:14px">3. Techniciens (${s.techIds.length} sélectionné(s))</h3>
-  <div class="sol-list">${techs.length ? techs.map(({ t, busy, ind, full }) => {
+  ${s.techIds.length ? `<div class="row" style="gap:6px;margin-bottom:8px">${s.techIds.map((id) => getTech(id)).filter(Boolean).map((t) => `<span class="sol-chip">${esc(techName(t))}<button class="sm ghost" data-act="solUnpick" data-id="${t.id}" title="Retirer">✕</button></span>`).join('')}</div>` : ''}
+  <input id="solSearch" data-solsearch autocomplete="off" value="${esc(s.q || '')}" placeholder="🔎 Rechercher un technicien : nom, compétence, ville, téléphone… (Entrée = sélectionner le 1er)" style="width:100%;margin-bottom:8px">
+  <div class="sol-list" id="solList">${techs.length ? techs.map(({ t, busy, ind, full }) => {
     const already = inProject.has(t.id); const hard = busy.filter((b) => b.r.status === 'valide' || b.r.status === 'option');
-    return `<label class="sol-item ${already || full ? 'dis' : ''}" ${full ? 'title="Il a déclaré être indisponible sur toutes ces dates"' : ''}><input type="checkbox" data-sol-tech="${t.id}" ${s.techIds.includes(t.id) && !full ? 'checked' : ''} ${already || full ? 'disabled' : ''}>
+    return `<label class="sol-item ${already || full ? 'dis' : ''}" data-solq="${esc(normTxt([techName(t), (t.skills || []).join(' '), t.city, t.zip, t.phone, t.email, t.company].join(' ')))}" ${full ? 'title="Il a déclaré être indisponible sur toutes ces dates"' : ''}><input type="checkbox" data-sol-tech="${t.id}" ${s.techIds.includes(t.id) && !full ? 'checked' : ''} ${already || full ? 'disabled' : ''}>
       <div class="grow"><b>${esc(techName(t))}</b> <span class="tiny muted">${esc((t.skills || []).join(' · '))}</span>
       <div class="tiny">${ind.length ? `<span class="tag bad">${indispoTxt(ind)}</span> ` : ''}${already ? '<span class="tag info">Déjà sur ce projet</span> ' : ''}${!normPhone(t.phone) ? '<span class="tag bad">Pas de téléphone</span> ' : ''}${busy.length ? busy.map((b) => `<span style="color:${hard.includes(b) ? 'var(--warn)' : 'var(--muted)'}">${busyTxt(b)}</span>`).join(' · ') : (s.dates.length ? '<span style="color:var(--ok)">Libre sur ces dates</span>' : '')}</div></div></label>`;
-  }).join('') : '<div class="muted small">Aucun technicien (ou aucun avec cette compétence).</div>'}</div>
+  }).join('') : '<div class="muted small">Aucun technicien (ou aucun avec cette compétence).</div>'}<div class="muted small" id="solNone" style="display:none;padding:8px">Aucun technicien ne correspond à la recherche.</div></div>
   <div class="modal-actions"><button data-act="closeModal">Annuler</button><button data-act="solCreate" data-v="0">Créer sans envoyer</button>
     <button class="primary" data-act="solCreate" data-v="1">${s.kind === 'option' ? 'Demander l\'option' : 'Demander le booking'} sur WhatsApp ▶</button></div>`;
 }
@@ -2104,6 +2108,7 @@ const teamActions = {
   // --- demandes ---
   solicit() { const p = curProject(); ui.sol = { dates: projectDays(p), role: '', skill: '', techIds: [], hours: Store.db.settings.lastHours ? deepClone(Store.db.settings.lastHours) : emptyHours(), kind: Store.db.settings.lastReqKind === 'booking' ? 'booking' : 'option' }; openModal(solicitHTML()); },
   solDay(el) { const d = el.dataset.v; const s = ui.sol; s.dates = s.dates.includes(d) ? s.dates.filter((x) => x !== d) : [...s.dates, d].sort(); openModal(solicitHTML()); },
+  solUnpick(el) { ui.sol.techIds = ui.sol.techIds.filter((x) => x !== el.dataset.id); openModal(solicitHTML()); solFilter(); },
   solAll(el) { ui.sol.dates = el.dataset.v === '1' ? [...new Set([...projectDays(curProject()), ...ui.sol.dates])].sort() : []; openModal(solicitHTML()); },
   solAddDay() { const v = document.getElementById('solExtra').value; if (!v) return; if (!ui.sol.dates.includes(v)) ui.sol.dates = [...ui.sol.dates, v].sort(); openModal(solicitHTML()); },
   solKind(el) { ui.sol.kind = el.dataset.v; Store.db.settings.lastReqKind = el.dataset.v; openModal(solicitHTML()); },
@@ -2180,7 +2185,7 @@ const teamActions = {
 /* Champs modifiés (appelé par le gestionnaire global "change") — renvoie true si traité */
 function teamChange(t) {
   if (hoursChange(t)) return true;
-  if (t.dataset.solTech !== undefined && ui.sol) { const id = t.dataset.solTech; ui.sol.techIds = t.checked ? [...ui.sol.techIds, id] : ui.sol.techIds.filter((x) => x !== id); openModal(solicitHTML()); return true; }
+  if (t.dataset.solTech !== undefined && ui.sol) { const id = t.dataset.solTech; ui.sol.techIds = t.checked ? [...ui.sol.techIds, id] : ui.sol.techIds.filter((x) => x !== id); const y = (document.getElementById('solList') || {}).scrollTop || 0; openModal(solicitHTML()); solFilter(); const l = document.getElementById('solList'); if (l) l.scrollTop = y; return true; }
   if (t.dataset.sol && ui.sol) { ui.sol[t.dataset.sol] = t.value; if (t.dataset.sol === 'skill') openModal(solicitHTML()); return true; }
   if (t.dataset.crewneeded !== undefined) { curProject().crewNeeded = Math.max(0, num(t.value)); Store.save(); render(); return true; }
   if (t.dataset.reqrole) { const { r } = findReq(t.dataset.reqrole); if (r) { r.role = t.value; Store.save(); } return true; }
@@ -2192,6 +2197,20 @@ function teamChange(t) {
   if (t.dataset.skills !== undefined) { Store.db.settings.skills = t.value.split(',').map((s) => s.trim()).filter(Boolean); Store.save(); return true; }
   return false;
 }
+
+/* ---------- Recherche dans la liste des techniciens à solliciter ---------- */
+function solFilter() {
+  const inp = document.getElementById('solSearch'); if (!inp || !ui.sol) return; ui.sol.q = inp.value; const words = normTxt(inp.value).split(' ').filter(Boolean); let n = 0;
+  document.querySelectorAll('#solList .sol-item').forEach((el) => { const ok = words.every((w) => (el.dataset.solq || '').includes(w)); el.style.display = ok ? '' : 'none'; if (ok) n++; });
+  const none = document.getElementById('solNone'); if (none) none.style.display = n || !words.length ? 'none' : '';
+}
+document.addEventListener('input', (e) => { if (e.target.dataset && e.target.dataset.solsearch !== undefined) solFilter(); });
+document.addEventListener('keydown', (e) => {
+  if (!(e.target.dataset && e.target.dataset.solsearch !== undefined)) return;
+  if (e.key === 'Enter') { e.preventDefault(); const first = [...document.querySelectorAll('#solList .sol-item')].find((el) => el.style.display !== 'none' && !el.classList.contains('dis'));
+    const cb = first && first.querySelector('input[type=checkbox]'); if (!cb) return; if (!cb.checked) ui.sol.techIds = [...ui.sol.techIds, cb.dataset.solTech]; ui.sol.q = ''; openModal(solicitHTML()); solFilter(); const n = document.getElementById('solSearch'); if (n) n.focus(); }
+  if (e.key === 'Escape' && e.target.value) { e.preventDefault(); e.stopPropagation(); e.target.value = ''; solFilter(); }
+}, true);
 
 ;
 /* js/replygs.js */
