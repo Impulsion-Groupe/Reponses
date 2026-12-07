@@ -115,8 +115,8 @@ table.s-t{width:100%;border-collapse:collapse;font-size:13px}.s-t td,.s-t th{pad
 <div class="brand">IMPULSION 54</div><div class="leds"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="sub" id="sub"></div>
 <div id="app"><div class="loading">Chargement…</div></div></div>
 <script>
-var API = "https://script.google.com/macros/s/AKfycbxmEdD-e3bTMs6VYYKWRl9Ffrp4vaEMMl0WfU3r8b5n1K6b9aOLBbUwp9qXbN-tk0V5/exec"; var COMPANY = "IMPULSION 54";
-var QS = new URLSearchParams(location.search); var T = QS.get('t'), F = QS.get('f'), E = QS.get('e'), DD = QS.get('d'), SS = QS.get('s');
+var API = "https://script.google.com/macros/s/AKfycbxmEdD-e3bTMs6VYYKWRl9Ffrp4vaEMMl0WfU3r8b5n1K6b9aOLBbUwp9qXbN-tk0V5/exec"; var COMPANY = "IMPULSION 54"; var PHONE = "";
+var QS = new URLSearchParams(location.search); var T = QS.get('t'), F = QS.get('f'), E = QS.get('e'), DD = QS.get('d'), SS = QS.get('s'), QQ = QS.get('q');
 function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (x) { return null; } }
 if (E && /^[a-z0-9]{8,40}$/.test(E)) ls('ip-espace', E); else if (!T && !F && QS.has('espace')) E = ls('ip-espace');
 if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (x) {} }
@@ -691,17 +691,98 @@ function up5() {
     next(); };
 }
 function shrink5(file) { return new Promise(function (res, rej) { var fr = new FileReader(); fr.onerror = rej; fr.onload = function () { var im = new Image(); im.onerror = rej; im.onload = function () { var k = Math.min(1, 1800 / Math.max(im.naturalWidth, im.naturalHeight)); var c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', 0.82).split(',')[1]); }; im.src = fr.result; }; fr.readAsDataURL(file); }); }
+/* ---------- Magasin / chargement : scan des étiquettes QR ---------- */
+var ST = { p: '', mode: 'out', log: [], cam: null, raf: 0, last: '', lastAt: 0, det: null, man: {} };
+var STN = { stock: 'En stock', sorti: 'Sorti', panne: 'En panne', reparation: 'En réparation', sav: 'SAV fournisseur', reforme: 'Réformé', perdu: 'Perdu' };
+function pendKey() { return 'ipq_' + X.t; }
+function pendGet() { try { return JSON.parse(localStorage.getItem(pendKey()) || '[]'); } catch (e) { return []; } }
+function pendSet(a) { try { localStorage.setItem(pendKey(), JSON.stringify(a)); } catch (e) { /* */ } }
+function unitC(code) { return (D.units || []).filter(function (u) { return u.c === code; })[0]; }
+function prodN(pid) { var p = (D.products || {})[pid] || {}; return (p.ref || '') + ' ' + (p.name || ''); }
+function projS(id) { return (D.projects || []).filter(function (p) { return p.id === id; })[0]; }
+function codeOf(t) { t = String(t || '').trim(); var m = t.match(/[?&]q=([A-Za-z0-9]{4,12})/) || t.match(/IPU-([A-Za-z0-9]{4,12})/) || t.match(/^([A-Za-z0-9]{4,12})$/); return m ? m[1].toUpperCase() : ''; }
+function beep5(ok) { try { var a = new (window.AudioContext || window.webkitAudioContext)(); var o = a.createOscillator(); var g = a.createGain(); o.frequency.value = ok ? 880 : 220; o.connect(g); g.connect(a.destination); g.gain.value = 0.08; o.start(); o.stop(a.currentTime + (ok ? 0.12 : 0.35)); } catch (e) { /* */ } if (navigator.vibrate) navigator.vibrate(ok ? 60 : [80, 60, 80]); }
+function stLog(t, c) { ST.log.unshift({ t: t, c: c }); var el = document.getElementById('stlog'); if (el) el.innerHTML = logHtml(); }
+function logHtml() { return ST.log.slice(0, 14).map(function (l) { return '<div style="color:' + ({ ok: '#3ccf8e', bad: '#ff5d6c', warn: '#ff9f1c' }[l.c] || '#8ba2ae') + '">' + l.t + '</div>'; }).join(''); }
+function stOp(code, ev, note) {
+  var op = { action: 'spaceop', op: 'scan', code: code, ev: ev, pid: ST.p, note: note || '', id: 'L' + Date.now() + Math.random().toString(36).slice(2, 6) };
+  var P = pendGet(); P.push(op); pendSet(P); stFlush();
+}
+function stFlush() {
+  var P = pendGet(); if (!P.length || ST.flushing) { stPendDraw(); return; } ST.flushing = true; var op = P[0];
+  send5(op, function () { var Q = pendGet().filter(function (x) { return x.id !== op.id; }); pendSet(Q); ST.flushing = false; stPendDraw(); if (Q.length) stFlush(); },
+    function () { ST.flushing = false; stPendDraw(); });
+}
+function stPendDraw() { var n = pendGet().length; var el = document.getElementById('stpend'); if (el) el.innerHTML = n ? '⏳ ' + n + ' scan(s) pas encore envoyé(s) (réseau ?) <button class="s-b" onclick="stFlush()">Renvoyer</button>' : '✔ Tous les scans sont envoyés'; }
+function stCheck() {
+  var p = projS(ST.p); if (!p) return '<div class="s-m">Choisissez un projet.</div>';
+  if (ST.mode === 'in') { var out = (D.units || []).filter(function (u) { return u.j === p.id && u.s === 'sorti'; });
+    return '<b>📥 Retour — ' + out.length + ' unité(s) encore dehors</b>' + (out.length ? out.map(function (u) { return '<div class="s-m" style="padding:4px 0">○ <b style="font-family:monospace;color:#e9f0f3">' + h5(u.c) + '</b> ' + h5(prodN(u.p)) + ' · ' + u.q + ' pc</div>'; }).join('') : '<div style="color:#3ccf8e;margin-top:6px">✔ Tout le matériel étiqueté est rentré.</div>'); }
+  var ok = 0, tot = 0; var rows = (p.needs || []).map(function (n) { var pr = (D.products || {})[n.pid] || {}; var outQ = (D.units || []).filter(function (u) { return u.p === n.pid && u.j === p.id && u.s === 'sorti'; }).reduce(function (a, u) { return a + u.q; }, 0); var sub = ((D.sub || {})[p.id] || {})[n.pid] || 0;
+    var done = pr.tracked ? outQ + sub >= n.qty : !!ST.man[p.id + n.pid]; tot++; if (done) ok++;
+    return '<div style="padding:5px 8px;margin-top:4px;border-radius:8px;background:' + (done ? 'rgba(60,207,142,.14)' : '#16222a') + '">' + (pr.tracked ? (done ? '✔ ' : '○ ') : '<input type="checkbox" ' + (done ? 'checked' : '') + ' onchange="ST.man[&quot;' + p.id + n.pid + '&quot;]=this.checked;draw5()"> ') + '<b>' + h5(pr.ref || '') + '</b> ' + h5(pr.name || '') + ' <span class="s-m">' + (pr.tracked ? outQ + (sub ? ' + ' + sub + ' sous-loué' : '') + ' / ' + n.qty : n.qty + ' à prendre (non étiqueté : cochez)') + '</span>' + (pr.tracked && !done ? ' <span class="s-tag" style="background:#ff5d6c33;color:#ff5d6c">manque ' + (n.qty - outQ - sub) + '</span>' : '') + '</div>'; }).join('');
+  return '<b>📤 Chargement — ' + ok + '/' + tot + ' référence(s) complète(s)</b>' + rows;
+}
+function stHandle(raw) {
+  var code = codeOf(raw); if (!code) { beep5(false); return stLog('✕ ce n’est pas une étiquette', 'bad'); }
+  var u = unitC(code); if (!u) { beep5(false); return stLog('✕ ' + h5(code) + ' : étiquette inconnue', 'bad'); }
+  var nm = '<b>' + h5(code) + '</b> ' + h5(prodN(u.p)) + ' (' + u.q + ' pc)'; var p = projS(ST.p);
+  if (ST.mode === 'info') { beep5(true); var pj = projS(u.j); return stLog('🔎 ' + nm + ' · ' + h5(STN[u.s] || u.s) + (pj ? ' · ' + h5(pj.name) : '') + (u.n ? ' · N° ' + h5(u.n) : '') + (u.note ? ' · « ' + h5(u.note) + ' »' : ''), 'muted'); }
+  if (ST.mode === 'panne') { var note = prompt('Panne sur ' + code + ' — décrivez le problème :', ''); if (note === null) return; u.s = 'panne'; u.note = note; stOp(code, 'panne', note); beep5(true); stLog('⚠ ' + nm + ' : panne signalée', 'warn'); return draw5(); }
+  if (!p) { beep5(false); return stLog('Choisissez d’abord un projet', 'bad'); }
+  if (ST.mode === 'out') {
+    if (u.s === 'sorti' && u.j === p.id) { beep5(true); return stLog('= ' + nm + ' déjà sorti pour ce projet', 'muted'); }
+    if (['panne', 'reparation', 'sav', 'reforme', 'perdu'].indexOf(u.s) >= 0 && !confirm(code + ' est « ' + (STN[u.s] || u.s) + ' »' + (u.note ? ' : ' + u.note : '') + '. Le sortir quand même ?')) { beep5(false); return stLog('✕ ' + nm + ' non sorti', 'bad'); }
+    if (!(p.needs || []).some(function (n) { return n.pid === u.p; }) && !confirm('Ce produit n’est pas prévu sur « ' + p.name + ' ». Le sortir quand même ?')) return;
+    u.s = 'sorti'; u.j = p.id; stOp(code, 'out'); beep5(true); stLog('📤 ' + nm + ' sorti', 'ok'); return draw5();
+  }
+  if (ST.mode === 'in') { if (u.s !== 'sorti') { beep5(true); return stLog('= ' + nm + ' : déjà ' + h5((STN[u.s] || u.s).toLowerCase()), 'muted'); } u.s = 'stock'; u.j = ''; stOp(code, 'in'); beep5(true); stLog('📥 ' + nm + ' rentré', 'ok'); return draw5(); }
+}
+function stCamStart() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { alert('Caméra indisponible ici : tapez le code.'); return; }
+  var go2 = function () { navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }).then(function (s) { ST.cam = s; draw5(); var v = document.getElementById('stv'); v.srcObject = s; var pr = v.play(); if (pr && pr.catch) pr.catch(function () { /* */ }); stLoop(); }).catch(function (e) { alert('Caméra refusée : ' + ((e && e.message) || e)); }); };
+  if ('BarcodeDetector' in window) { try { ST.det = new BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { ST.det = null; } }
+  if (!ST.det && !window.jsQR) { var sc = document.createElement('script'); sc.src = 'jsqr.js'; sc.onload = go2; sc.onerror = function () { alert('Lecteur QR indisponible : tapez le code.'); }; document.head.appendChild(sc); } else go2();
+}
+function stLoop() {
+  var c = document.createElement('canvas'); var ctx = c.getContext('2d'); var t0 = 0;
+  var f = function (t) { if (!ST.cam) return; ST.raf = requestAnimationFrame(f); if (t - t0 < 200) return; t0 = t; var v = document.getElementById('stv'); if (!v || !v.videoWidth) return;
+    var done = function (txt) { if (txt && (txt !== ST.last || Date.now() - ST.lastAt > 2500)) { ST.last = txt; ST.lastAt = Date.now(); stHandle(txt); } };
+    if (ST.det) ST.det.detect(v).then(function (r) { if (r && r[0]) done(r[0].rawValue); }).catch(function () { /* */ });
+    else if (window.jsQR) { var k = Math.min(1, 720 / v.videoWidth); c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k); ctx.drawImage(v, 0, 0, c.width, c.height); var r = jsQR(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'dontInvert' }); if (r) done(r.data); } };
+  ST.raf = requestAnimationFrame(f);
+}
+function stCamStop() { if (ST.cam) ST.cam.getTracks().forEach(function (t) { t.stop(); }); ST.cam = null; cancelAnimationFrame(ST.raf); draw5(); }
+function drawStock() {
+  var P = D.projects || []; if (!ST.p && P.length) { var today = new Date().toISOString().slice(0, 10); ST.p = (P.filter(function (p) { return p.start >= today; })[0] || P[0]).id; }
+  var h = head5('📦 Chargement & retour');
+  h += '<div class="s-bar"><select class="s-in" onchange="ST.p=this.value;draw5()" style="flex:1;min-width:200px">' + P.map(function (p) { return '<option value="' + p.id + '"' + (ST.p === p.id ? ' selected' : '') + '>' + h5(p.name) + ' — ' + d5(p.start) + '</option>'; }).join('') + '</select></div>';
+  h += '<div class="s-bar">' + [['out', '📤 Sortie'], ['in', '📥 Retour'], ['panne', '⚠ Panne'], ['info', '🔎 Infos']].map(function (o) { return '<button class="s-chip' + (ST.mode === o[0] ? ' on' : '') + '" onclick="ST.mode=&quot;' + o[0] + '&quot;;draw5()">' + o[1] + '</button>'; }).join('') + '</div>';
+  h += '<div class="s-card"><div style="position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:4/3;max-height:52vh">' + (ST.cam ? '<video id="stv" playsinline muted style="width:100%;height:100%;object-fit:cover"></video><div style="position:absolute;inset:18% 20%;border:3px solid #19a6cc;border-radius:14px"></div>' : '<button class="s-b go" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:16px;padding:14px 18px" onclick="stCamStart()">📷 Scanner avec la caméra</button>') + '</div>'
+    + '<div class="s-bar" style="margin-top:8px"><input class="s-in" id="stin" placeholder="Code de l’étiquette puis Entrée" style="flex:1;font-family:monospace" onkeydown="if(event.key===&quot;Enter&quot;){stHandle(this.value);this.value=&quot;&quot;}">' + (ST.cam ? '<button class="s-b" onclick="stCamStop()">⏹</button>' : '') + '</div>'
+    + '<div id="stpend" class="s-m"></div><div id="stlog" style="font-size:13px;margin-top:6px">' + logHtml() + '</div></div>';
+  h += '<div class="s-card">' + (ST.mode === 'out' || ST.mode === 'in' ? stCheck() : '<div class="s-m">' + (ST.mode === 'panne' ? 'Scannez l’étiquette d’une case ou d’une pièce défectueuse et décrivez la panne.' : 'Scannez une étiquette pour voir son état.') + '</div>') + '</div>';
+  return h;
+}
+window.ST = ST; window.stHandle = stHandle; window.stCamStart = stCamStart; window.stCamStop = stCamStop; window.stFlush = stFlush;
 function draw5(keepFocus) {
   if (!D) { app.innerHTML = '<div class="s-card" style="text-align:center;padding:40px 10px"><div style="font-size:46px">🔒</div>Cet accès n’existe pas ou a été retiré.<br><span class="s-m">Demandez un nouveau lien à ' + h5(X.company) + '.</span></div>'; return; }
   var pos = keepFocus ? (document.getElementById('sq') || {}).selectionStart : null;
-  app.innerHTML = D.kind === 'compta' ? drawCompta() : drawCom();
+  app.innerHTML = D.kind === 'compta' ? drawCompta() : D.kind === 'stock' ? drawStock() : drawCom();
+  if (D.kind === 'stock') { stPendDraw(); if (ST.cam) { var v = document.getElementById('stv'); if (v) { v.srcObject = ST.cam; var pr = v.play(); if (pr && pr.catch) pr.catch(function () { /* */ }); } } }
   if (keepFocus) { var i = document.getElementById('sq'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (e) { /* */ } } }
 }
+if (D && D.kind === 'stock') { try { localStorage.setItem('ip_stock', X.t); } catch (e) { /* */ } var qc = (location.search.match(/[?&]code=([A-Za-z0-9]+)/) || [])[1]; if (qc) { ST.mode = 'info'; setTimeout(function () { stHandle(qc); }, 50); } setTimeout(stFlush, 800); }
 window.S = S; window.draw5 = draw5; window.op5 = op5; window.pay5 = pay5; window.csv5 = csv5; window.up5 = up5; window.share5 = share5; window.pdf5 = pdf5; window.tog5 = tog5; window.big5 = big5; window.phList = phList;
 draw5();
 }
 setBrand(COMPANY);
-if (T) {
+var QTOK = null; try { QTOK = localStorage.getItem('ip_stock'); } catch (x) {}
+if (QQ && QTOK) { location.replace(location.href.replace(/[?#].*$/, '') + '?s=' + encodeURIComponent(QTOK) + '&code=' + encodeURIComponent(QQ)); }
+else if (QQ) {
+  useCss('css-r'); document.getElementById('sub').textContent = 'MATÉRIEL';
+  document.getElementById('app').innerHTML = '<div class="card done"><div class="big">📦</div><b>Matériel ' + String(QQ).replace(/[^A-Za-z0-9]/g, '') + '</b><br>Propriété de <b>' + COMPANY.replace(/[<>&]/g, '') + '</b>.<br><span class="muted">Vous l’avez trouvé ? Merci de nous prévenir' + (PHONE ? ' : <a href="tel:' + PHONE.replace(/[^0-9+]/g, '') + '">' + PHONE.replace(/[<>&]/g, '') + '</a>' : '') + '.</span></div>';
+} else if (T) {
   useCss('css-r');
   api({ action: 'info', t: T }).then(function (j) { if (!j || !j.ok) throw new Error((j && j.error) || 'Erreur'); setBrand(j.company); runReply({ t: T, info: j.info, last: j.last, company: j.company || COMPANY }); }).catch(fail);
 } else if (E) {
@@ -715,7 +796,7 @@ if (T) {
     return pInd.then(function () { if (!IND.got && j.d.indispo) { IND.days = j.d.indispo.days || []; IND.note = j.d.indispo.note || ''; } runEspace({ d: j.d }); }); }).catch(fail);
 } else if (SS) {
   useCss('css-s'); document.getElementById('sub').textContent = 'ACCÈS SÉCURISÉ';
-  api({ action: 'fdr', f: SS }).then(function (j) { if (!j || !j.ok) throw new Error((j && j.error) || 'Erreur'); var d = j.d && (j.d.kind === 'compta' || j.d.kind === 'com') ? j.d : null; setBrand((d && d.company) || COMPANY); runSpace({ d: d, t: SS, company: (d && d.company) || COMPANY }); }).catch(fail);
+  api({ action: 'fdr', f: SS }).then(function (j) { if (!j || !j.ok) throw new Error((j && j.error) || 'Erreur'); var d = j.d && (j.d.kind === 'compta' || j.d.kind === 'com' || j.d.kind === 'stock') ? j.d : null; setBrand((d && d.company) || COMPANY); runSpace({ d: d, t: SS, company: (d && d.company) || COMPANY }); }).catch(fail);
 } else if (DD) {
   useCss('css-d'); document.getElementById('sub').textContent = 'DOCUMENT';
   api({ action: 'doc', d: DD }).then(function (j) { if (!j || !j.ok) throw new Error((j && j.error) || 'Erreur'); setBrand(j.company); runDoc({ d: j.d, rep: j.rep, t: DD, company: j.company || COMPANY }); }).catch(fail);
