@@ -619,7 +619,7 @@ function V3(wrap, S) {
   var b = S.b.map(function (v) { return v * 10; });
   var T0 = [(b[0] + b[1]) / 2, b[4] * 0.45, (b[2] + b[3]) / 2];
   var ext = Math.max(b[1] - b[0], b[3] - b[2], b[4], 3000); var DIST = ext * 1.55 + 4000; var NEAR = 150;
-  var st = { yaw: -0.45, pitch: 0.32, zoom: 1, T: T0.slice(), mode: 0, labels: true };
+  var st = { yaw: -0.45, pitch: 0.32, zoom: 1, T: T0.slice(), mode: 0, labels: true, beams: true };
   var img = null; if (S.ven && S.ven.img) { img = new Image(); img.onload = function () { req(); }; img.src = S.ven.img; }
   var raf = 0; function req() { if (!raf) raf = requestAnimationFrame(function () { raf = 0; draw(); }); }
   var cam, F, CW, CH;
@@ -687,8 +687,17 @@ function V3(wrap, S) {
     }
     var P3 = S.posts || [];
     for (i = 0; i + 2 < P3.length; i += 3) { var a = C(P3[i] * 10, P3[i + 1] * 10, P3[i + 2] * 10), e = C(P3[i] * 10, 0, P3[i + 2] * 10); items.push({ ln: [a, e], z: (a[2] + e[2]) / 2 }); }
+    /* décor : structure, lumière, son */
+    var DQ = S.dq || [];
+    for (i = 0; i + 14 <= DQ.length; i += 14) { var dp = [], dok = true, dz = 0; for (k = 0; k < 4; k++) { var c2 = C(DQ[i + 2 + k * 3] * 10, DQ[i + 3 + k * 3] * 10, DQ[i + 4 + k * 3] * 10); if (c2[2] < NEAR) { dok = false; break; } dp.push(S2(c2)); dz += c2[2]; }
+      if (dok && (DQ[i + 1] ? st.beams : true)) items.push({ p: dp, z: DQ[i + 1] ? -1e9 : dz / 4, c: S.pal[DQ[i]], dec: DQ[i + 1] ? 2 : 1 }); }
+    var DL = S.dl || [];
+    for (i = 0; i + 8 <= DL.length; i += 8) { var da = C(DL[i + 2] * 10, DL[i + 3] * 10, DL[i + 4] * 10), db = C(DL[i + 5] * 10, DL[i + 6] * 10, DL[i + 7] * 10); items.push({ sg: [da, db], z: (da[2] + db[2]) / 2, c: S.pal[DL[i]], w: DL[i + 1] * 10 }); }
     items.sort(function (u, v) { return v.z - u.z; });
     items.forEach(function (it) {
+      if (it.sg) { var mz = Math.max(NEAR, it.z); ctx.strokeStyle = it.c; ctx.lineWidth = Math.max(0.6, it.w * F / mz); line(it.sg[0], it.sg[1]); return; }
+      if (it.dec === 2) { ctx.save(); ctx.globalAlpha = 0.13; ctx.globalCompositeOperation = 'lighter'; path(it.p); ctx.closePath(); ctx.fillStyle = it.c; ctx.fill(); ctx.restore(); return; }
+      if (it.dec === 1) { var fa = it.p[0], fb = it.p[1], fe = it.p[3]; if ((fb[0] - fa[0]) * (fe[1] - fa[1]) - (fb[1] - fa[1]) * (fe[0] - fa[0]) >= 0) return; path(it.p); ctx.closePath(); ctx.fillStyle = it.c; ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 0.6; ctx.stroke(); return; }
       if (it.ln) { ctx.strokeStyle = 'rgba(139,162,174,.45)'; if (ctx.setLineDash) ctx.setLineDash([4, 4]); line(it.ln[0], it.ln[1]); if (ctx.setLineDash) ctx.setLineDash([]); return; }
       var p = it.p, a = p[0], bq = p[1], e = p[3]; var front = (bq[0] - a[0]) * (e[1] - a[1]) - (bq[1] - a[1]) * (e[0] - a[0]) > 0;
       path(p); ctx.closePath(); ctx.fillStyle = front ? it.c : '#2a3238'; ctx.fill(); ctx.strokeStyle = front ? 'rgba(255,255,255,.3)' : '#11181c'; ctx.lineWidth = 1; ctx.stroke();
@@ -750,6 +759,7 @@ function V3(wrap, S) {
       if (a === 'reset') reset();
       if (a === 'mode') { st.mode = st.mode ? 0 : 1; bt.textContent = st.mode ? '🎨 Damier' : '🎨 Couleurs'; }
       if (a === 'lab') { st.labels = !st.labels; bt.className = 'v3btn' + (st.labels ? ' on' : ''); }
+      if (a === 'beam') { st.beams = !st.beams; bt.className = 'v3btn' + (st.beams ? ' on' : ''); }
       if (a === 'zin') zoomBy(1.4); if (a === 'zout') zoomBy(1 / 1.4);
       if (a === 'full') { var on = wrap.className.indexOf('full') < 0; wrap.className = on ? 'v3 full' : 'v3'; document.body.style.overflow = on ? 'hidden' : ''; bt.textContent = on ? '✕ Fermer' : '⛶ Plein écran'; }
       req();
@@ -757,10 +767,10 @@ function V3(wrap, S) {
   });
   window.addEventListener('resize', req); var dt = wrap.parentNode; while (dt && dt.tagName !== 'DETAILS') dt = dt.parentNode; if (dt) dt.addEventListener('toggle', req); req();
 }
-function v3HTML() {
+function v3HTML(sc) {
   return '<div class="v3"><canvas class="v3c"></canvas><div class="v3bar">' +
     '<button class="v3btn" data-v3="cam" data-y="0" data-p="0.12">Face</button><button class="v3btn" data-v3="cam" data-y="-0.55" data-p="0.3">3/4</button><button class="v3btn" data-v3="cam" data-y="0" data-p="1.5">Dessus</button><button class="v3btn" data-v3="cam" data-y="-1.45" data-p="0.15">Côté</button>' +
-    '<button class="v3btn" data-v3="zin">＋</button><button class="v3btn" data-v3="zout">－</button><button class="v3btn" data-v3="reset">⟲</button><button class="v3btn" data-v3="mode">🎨 Couleurs</button><button class="v3btn on" data-v3="lab">Noms</button><button class="v3btn" data-v3="full">⛶ Plein écran</button>' +
+    '<button class="v3btn" data-v3="zin">＋</button><button class="v3btn" data-v3="zout">－</button><button class="v3btn" data-v3="reset">⟲</button><button class="v3btn" data-v3="mode">🎨 Couleurs</button><button class="v3btn on" data-v3="lab">Noms</button>' + (((sc || {}).dq || []).length ? '<button class="v3btn on" data-v3="beam">💡</button>' : '') + '<button class="v3btn" data-v3="full">⛶ Plein écran</button>' +
     '</div><div class="v3hint">1 doigt : tourner · 2 doigts : zoomer et se déplacer · double-tap : recentrer</div></div>';
 }
 if (!d) { app.innerHTML = '<div class="hero done-box"><div style="font-size:54px">🤔</div>Cette feuille de route n’est pas (ou plus) disponible.<br><span class="muted">Contactez ' + esc(X.company) + '.</span></div>'; }
@@ -783,7 +793,7 @@ else {
   if ((d.contacts || []).length) h += sec('📞', 'Contacts sur site', d.contacts.map(function (c) { return '<div class="item"><b>' + esc(c.name) + '</b>' + (c.role ? ' <span class="muted">' + esc(c.role) + '</span>' : '') + '<br>' + tel(c.phone) + '</div>'; }).join(''));
   if ((d.crew || []).length) h += sec('👷', 'Équipe (' + d.crew.length + ')', d.crew.map(function (c) { return '<div class="item"><b>' + esc(c.name) + '</b>' + (c.status === 'Option' ? '<span class="tag">option</span>' : '') + '<div class="muted">' + esc(c.role || '') + (c.role ? ' · ' : '') + esc(c.dates) + '</div>' + tel(c.phone) + '</div>'; }).join(''));
   if ((d.fleet || []).length) h += sec('🚚', 'Transport', d.fleet.map(function (f) { return '<div class="item"><b>' + esc(f.vehicle) + '</b>' + (f.plate ? '<span class="tag">' + esc(f.plate) + '</span>' : '') + '<div class="muted">' + esc(f.dates) + '</div>' + (f.driver ? '<div>Chauffeur : ' + esc(f.driver) + tel(f.phone) + '</div>' : '') + (f.note ? '<div class="muted">' + esc(f.note) + '</div>' : '') + '</div>'; }).join(''));
-  if (d.scene3d && (d.scene3d.q || []).length) h += sec('🎬', 'Vue 3D de la scène', v3HTML());
+  if (d.scene3d && (d.scene3d.q || []).length) h += sec('🎬', 'Vue 3D de la scène', v3HTML(d.scene3d));
   if ((d.screens || []).length || (d.sceneImg && !d.scene3d)) {
     var b3 = d.sceneImg && !d.scene3d ? '<img class="scene" src="' + d.sceneImg + '">' : '';
     (d.screens || []).forEach(function (s) {
