@@ -213,6 +213,39 @@ function runEspace(X) { ESP = X;
   app.innerHTML = h;
 }
 /* =====================================================================
+   TVA PAR PAYS pour les tickets et frais à l'étranger (v4.11) — taux en vigueur au 1er janvier 2026,
+   avec les changements connus de 2026 (Belgique : restauration 12 % depuis janv., hébergement 12 % depuis le 1er mars ;
+   Pays-Bas : hébergement 21 % ; Allemagne : nourriture au restaurant 7 %, boissons 19 %).
+   Fichier partagé avec l'espace des techniciens (ES5).
+   ===================================================================== */
+var TVA_PAYS = {
+  FR: { l: 'France', f: '🇫🇷', cur: 'EUR', eu: true, rates: [20, 10, 5.5, 2.1, 0], def: { carburant: 20, peage: 20, parking: 20, repas: 10, hotel: 10, materiel: 20, autre: 20 }, hint: 'Repas 10 % (alcool 20 %), hôtel 10 %' },
+  BE: { l: 'Belgique', f: '🇧🇪', cur: 'EUR', eu: true, rates: [21, 12, 6, 0], def: { carburant: 21, peage: 21, parking: 21, repas: 12, hotel: 12, materiel: 21, autre: 21 }, hint: 'Restaurant 12 % (boissons alcoolisées 21 %), hôtel 12 %' },
+  NL: { l: 'Pays-Bas', f: '🇳🇱', cur: 'EUR', eu: true, rates: [21, 9, 0], def: { carburant: 21, peage: 21, parking: 21, repas: 9, hotel: 21, materiel: 21, autre: 21 }, hint: 'Restaurant 9 % (alcool 21 %), hôtel 21 % depuis 2026' },
+  DE: { l: 'Allemagne', f: '🇩🇪', cur: 'EUR', eu: true, rates: [19, 7, 0], def: { carburant: 19, peage: 19, parking: 19, repas: 7, hotel: 7, materiel: 19, autre: 19 }, hint: 'Restaurant : nourriture 7 %, boissons 19 % → souvent « TVA mixte » ; hôtel 7 % (petit-déj. 19 %)' },
+  LU: { l: 'Luxembourg', f: '🇱🇺', cur: 'EUR', eu: true, rates: [17, 14, 8, 3, 0], def: { carburant: 17, peage: 17, parking: 17, repas: 3, hotel: 3, materiel: 17, autre: 17 }, hint: 'Restaurant 3 % (alcool 17 %), hôtel 3 %' },
+  ES: { l: 'Espagne', f: '🇪🇸', cur: 'EUR', eu: true, rates: [21, 10, 4, 0], def: { carburant: 21, peage: 21, parking: 21, repas: 10, hotel: 10, materiel: 21, autre: 21 }, hint: 'Restaurant 10 %, hôtel 10 %' },
+  IT: { l: 'Italie', f: '🇮🇹', cur: 'EUR', eu: true, rates: [22, 10, 5, 4, 0], def: { carburant: 22, peage: 22, parking: 22, repas: 10, hotel: 10, materiel: 22, autre: 22 }, hint: 'Restaurant 10 %, hôtel 10 %' },
+  CH: { l: 'Suisse', f: '🇨🇭', cur: 'CHF', eu: false, rates: [8.1, 3.8, 2.6, 0], def: { carburant: 8.1, peage: 8.1, parking: 8.1, repas: 8.1, hotel: 3.8, materiel: 8.1, autre: 8.1 }, hint: 'Hors UE, en CHF — hôtel 3,8 %' },
+  GB: { l: 'Royaume-Uni', f: '🇬🇧', cur: 'GBP', eu: false, rates: [20, 5, 0], def: { carburant: 20, peage: 20, parking: 20, repas: 20, hotel: 20, materiel: 20, autre: 20 }, hint: 'Hors UE, en GBP' }
+};
+/* devine le pays d'après une adresse ou un lieu */
+function tvaGuess(txt) {
+  var s = String(txt || '').toLowerCase();
+  if (/belgi|belgië|bruxelles|brussel|anvers|antwerpen|liège|gand|gent|charleroi|namur|mons\b|courtrai|kortrijk/.test(s)) return 'BE';
+  if (/pays-bas|nederland|netherlands|holland|amsterdam|rotterdam|utrecht|eindhoven|la haye|den haag|maastricht/.test(s)) return 'NL';
+  if (/allemagne|deutschland|germany|berlin|cologne|köln|düsseldorf|dusseldorf|francfort|frankfurt|munich|münchen|hambourg|hamburg|stuttgart|essen\b|dortmund|aix-la-chapelle|aachen/.test(s)) return 'DE';
+  if (/luxembourg|lëtzebuerg/.test(s)) return 'LU';
+  if (/suisse|schweiz|switzerland|genève|geneve|zurich|zürich|lausanne|bâle|basel/.test(s)) return 'CH';
+  if (/espagne|españa|spain|madrid|barcelon/.test(s)) return 'ES';
+  if (/italie|italia|italy|milan|milano|rome\b|roma\b|turin|torino/.test(s)) return 'IT';
+  if (/royaume-uni|united kingdom|england|london|londres/.test(s)) return 'GB';
+  return '';
+}
+function tvaDef(cc, cat) { var P = TVA_PAYS[cc] || TVA_PAYS.FR; return P.def[cat] != null ? P.def[cat] : P.rates[0]; }
+if (typeof window !== 'undefined') { window.TVA_PAYS = TVA_PAYS; window.tvaGuess = tvaGuess; window.tvaDef = tvaDef; }
+
+/* =====================================================================
    NUMÉRISATION DES JUSTIFICATIFS (tickets, factures papier) — v4.10
    Objectif : une « copie fiable » au sens de l'article A102 B-2 du LPF (arrêté du 22 mars 2017) :
    - reproduction à l'identique : l'image d'origine est mise TELLE QUELLE dans le PDF (aucune retouche, aucune recompression) ;
@@ -422,13 +455,15 @@ runEspace = function (X) {
 };
 document.addEventListener('click', function (e) {
   var a = e.target.closest && e.target.closest('[data-up]'); if (a) { e.preventDefault(); upOpen(a.getAttribute('data-up'), a.getAttribute('data-pid'), a.getAttribute('data-proj')); return; }
-  var c = e.target.closest && e.target.closest('[data-upcat]'); if (c) { upKeep(); UP.cat = c.getAttribute('data-upcat'); if (UP.kind === 'ticket') UP.upVat = UP.cat === 'repas' ? '10' : '20'; upDraw(true); }
+  var c = e.target.closest && e.target.closest('[data-upcat]'); if (c) { upKeep(); UP.cat = c.getAttribute('data-upcat'); if (UP.kind === 'ticket') UP.upVat = String(tvaDef(UP.co, UP.cat)); upDraw(true); }
+  var co = e.target.closest && e.target.closest('[data-upco]'); if (co) { upKeep(); UP.co = co.getAttribute('data-upco'); UP.upVat = String(tvaDef(UP.co, UP.cat)); try { localStorage.setItem('ip_tk_co', UP.co); } catch (x) { /* */ } upDraw(true); }
 });
-function upOpen(kind, pid, proj) { UP = { kind: kind, pid: pid || '', proj: proj || '', cat: kind === 'photo' ? 'ecran' : 'carburant', files: [], scan: null, busy: false, msg: '' }; upDraw(); }
+function upCountry(pid) { var it = ((ESP && ESP.d && ESP.d.items) || []).filter(function (i) { return i.pid === pid; })[0]; var g = it ? tvaGuess([it.address, it.lieu, it.project].join(' ')) : ''; if (g) return g; try { return localStorage.getItem('ip_tk_co') || 'FR'; } catch (e) { return 'FR'; } }
+function upOpen(kind, pid, proj) { UP = { kind: kind, pid: pid || '', proj: proj || '', cat: kind === 'photo' ? 'ecran' : 'carburant', files: [], scan: null, busy: false, msg: '' }; if (kind === 'ticket') { UP.co = upCountry(pid); UP.upVat = String(tvaDef(UP.co, UP.cat)); } upDraw(); }
 function upScan() { upKeep(); var X = ESP && ESP.d || {}; DocScan.open({ title: 'Numériser le ticket', author: X.name || '', company: (typeof COMPANY !== 'undefined' ? COMPANY : ''), docTitle: 'Ticket ' + UP.cat + (UP.proj ? ' — ' + UP.proj : ''), subject: (UP.upAmt ? UP.upAmt + ' € TTC' : ''),
   onDone: function (r) { UP.scan = r; upDraw(true); } }); }
 function upClose() { var o = document.getElementById('upOv'); if (o) o.remove(); }
-function upKeep() { ['upAmt', 'upVat', 'upDate', 'upLabel', 'upPayer', 'upNote'].forEach(function (k) { var el = document.getElementById(k); if (el) UP[k] = el.value; }); }
+function upKeep() { ['upAmt', 'upAmtCur', 'upVat', 'upVatAmt', 'upDate', 'upLabel', 'upPayer', 'upNote'].forEach(function (k) { var el = document.getElementById(k); if (el) UP[k] = el.value; }); }
 function upDraw(noKeep) {
   if (!noKeep) upKeep(); var o = document.getElementById('upOv'); if (!o) { o = document.createElement('div'); o.id = 'upOv'; o.setAttribute('style', 'position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.7);overflow:auto;padding:14px'); document.body.appendChild(o); }
   var isP = UP.kind === 'photo'; var cats = isP ? UPCAT : TKCAT; var t0 = new Date(); t0.setMinutes(t0.getMinutes() - t0.getTimezoneOffset());
@@ -445,8 +480,13 @@ function upDraw(noKeep) {
   }
   if (!isP) {
     var inp = 'width:100%;box-sizing:border-box;background:#0c1418;border:1px solid #2f4552;color:#e9f0f3;border-radius:10px;padding:11px;font-size:16px;margin-top:4px';
-    h += '<div class="e-l">Montant TTC (€) *</div><input id="upAmt" type="text" inputmode="decimal" placeholder="0,00" style="' + inp + '" value="' + esc2(UP.upAmt || '') + '">';
-    h += '<div class="e-l">TVA</div><select id="upVat" style="' + inp + '">' + [['20', '20 %'], ['10', '10 %'], ['5.5', '5,5 %'], ['0', 'Sans TVA']].map(function (v) { return '<option value="' + v[0] + '"' + ((UP.upVat || (UP.cat === 'repas' ? '10' : '20')) === v[0] ? ' selected' : '') + '>' + v[1] + '</option>'; }).join('') + '</select>';
+    var P = TVA_PAYS[UP.co] || TVA_PAYS.FR;
+    h += '<div class="e-l">Pays du ticket</div><div class="e-chips">' + Object.keys(TVA_PAYS).map(function (k) { var c = TVA_PAYS[k]; return '<button class="e-chip" data-upco="' + k + '" style="cursor:pointer;' + (UP.co === k ? 'background:#19a6cc;color:#06131a;border-color:#19a6cc' : 'background:#16222a;color:#e9f0f3;border-color:#2f4552') + '">' + c.f + ' ' + c.l + '</button>'; }).join('') + '</div>';
+    if (P.cur !== 'EUR') h += '<div class="e-l">Montant en ' + P.cur + '</div><input id="upAmtCur" type="text" inputmode="decimal" placeholder="0,00" style="' + inp + '" value="' + esc2(UP.upAmtCur || '') + '">';
+    h += '<div class="e-l">' + (P.cur !== 'EUR' ? 'Montant débité en € (relevé bancaire) *' : 'Montant TTC (€) *') + '</div><input id="upAmt" type="text" inputmode="decimal" placeholder="0,00" style="' + inp + '" value="' + esc2(UP.upAmt || '') + '">';
+    h += '<div class="e-l">TVA</div><select id="upVat" onchange="upKeep();upDraw(true)" style="' + inp + '">' + P.rates.map(function (r) { return [String(r), String(r).replace('.', ',') + ' %']; }).concat([['mixte', 'TVA mixte (plusieurs taux)']]).map(function (v) { return '<option value="' + v[0] + '"' + (String(UP.upVat) === v[0] ? ' selected' : '') + '>' + v[1] + '</option>'; }).join('') + '</select>';
+    h += '<div class="e-l" style="color:#8ba2ae;font-size:12px">' + esc2(P.hint) + '</div>';
+    if (UP.upVat === 'mixte') h += '<div class="e-l">Montant total de TVA sur le ticket (€) *</div><input id="upVatAmt" type="text" inputmode="decimal" placeholder="0,00" style="' + inp + '" value="' + esc2(UP.upVatAmt || '') + '">';
     h += '<div class="e-l">Date</div><input id="upDate" type="date" style="' + inp + '" value="' + esc2(UP.upDate || t0.toISOString().slice(0, 10)) + '">';
     h += '<div class="e-l">Payé avec</div><select id="upPayer" style="' + inp + '"><option value="tech"' + (UP.upPayer === 'societe' ? '' : ' selected') + '>Mon argent (à me rembourser)</option><option value="societe"' + (UP.upPayer === 'societe' ? ' selected' : '') + '>Carte / compte de la société</option></select>';
     h += '<div class="e-l">Note</div><input id="upNote" style="' + inp + '" value="' + esc2(UP.upNote || '') + '" placeholder="ex. plein camion retour">';
@@ -469,13 +509,14 @@ function upSend() {
   upKeep(); var isP = UP.kind === 'photo';
   if (isP && !UP.files.length) { alert('Choisissez au moins une photo.'); return; }
   if (!isP && !(Number(String(UP.upAmt || '').replace(',', '.')) > 0)) { alert('Indiquez le montant du ticket.'); return; }
+  if (!isP && UP.upVat === 'mixte' && !(Number(String(UP.upVatAmt || '').replace(',', '.')) >= 0 && String(UP.upVatAmt || '') !== '')) { alert('Indiquez le montant total de TVA du ticket.'); return; }
   if (!isP && !UP.scan && !confirm('Aucun ticket numérisé : sans justificatif, la dépense risque de ne pas être remboursée ni déductible. Envoyer quand même ?')) return;
   UP.busy = true; upDraw(); var files = isP ? UP.files.slice() : []; var n = 0;
   var one = function () {
     var f = files.shift();
     var payload = { action: 'techup', e: E, pid: UP.pid, kind: UP.kind, cat: UP.cat, mime: 'image/jpeg', name: (isP ? UP.cat : 'ticket-' + UP.cat) + '-' + Date.now() + '.jpg' };
     if (!isP && UP.scan) { payload.mime = 'application/pdf'; payload.name = 'ticket-' + UP.cat + '-' + (UP.upDate || '') + '-' + Date.now() + '.pdf'; payload.b64 = UP.scan.b64; payload.sha256 = UP.scan.sha256; payload.pages = UP.scan.pages; }
-    if (!isP) { payload.amount = Number(String(UP.upAmt).replace(',', '.')); payload.vat = UP.upVat || '20'; payload.date = UP.upDate; payload.payer = UP.upPayer || 'tech'; payload.note = UP.upNote || ''; payload.label = (TKCAT.filter(function (c) { return c[0] === UP.cat; })[0] || ['', ''])[1]; }
+    if (!isP) { payload.amount = Number(String(UP.upAmt).replace(',', '.')); payload.vat = UP.upVat || String(tvaDef(UP.co, UP.cat)); payload.country = UP.co || 'FR'; payload.cur = (TVA_PAYS[UP.co] || TVA_PAYS.FR).cur; payload.amtCur = UP.upAmtCur ? Number(String(UP.upAmtCur).replace(',', '.')) : ''; payload.vatAmt = UP.upVat === 'mixte' ? Number(String(UP.upVatAmt || '').replace(',', '.')) : ''; payload.date = UP.upDate; payload.payer = UP.upPayer || 'tech'; payload.note = UP.upNote || ''; payload.label = (TKCAT.filter(function (c) { return c[0] === UP.cat; })[0] || ['', ''])[1]; }
     return (f ? upShrink(f) : Promise.resolve(payload.b64 || '')).then(function (b64) { payload.b64 = b64; return post(payload); }).then(function (j) {
       if (!j || !j.ok) throw new Error((j && j.error) || 'Erreur'); n++; if (files.length) return one();
     });
