@@ -794,6 +794,9 @@ else {
   if ((d.crew || []).length) h += sec('👷', 'Équipe (' + d.crew.length + ')', d.crew.map(function (c) { return '<div class="item"><b>' + esc(c.name) + '</b>' + (c.status === 'Option' ? '<span class="tag">option</span>' : '') + '<div class="muted">' + esc(c.role || '') + (c.role ? ' · ' : '') + esc(c.dates) + '</div>' + tel(c.phone) + '</div>'; }).join(''));
   if ((d.fleet || []).length) h += sec('🚚', 'Transport', d.fleet.map(function (f) { return '<div class="item"><b>' + esc(f.vehicle) + '</b>' + (f.plate ? '<span class="tag">' + esc(f.plate) + '</span>' : '') + '<div class="muted">' + esc(f.dates) + '</div>' + (f.driver ? '<div>Chauffeur : ' + esc(f.driver) + tel(f.phone) + '</div>' : '') + (f.note ? '<div class="muted">' + esc(f.note) + '</div>' : '') + '</div>'; }).join(''));
   if (d.scene3d && (d.scene3d.q || []).length) h += sec('🎬', 'Vue 3D de la scène', v3HTML(d.scene3d));
+  if ((d.power || []).length) { var bp = d.powerPlan ? '<div style="background:#fff;border-radius:8px;margin-bottom:10px;overflow:hidden">' + d.powerPlan + '</div>' : '';
+    d.power.forEach(function (x) { bp += '<div class="item"><b>⚡ ' + esc(x.name) + '</b> <span class="muted">' + esc(x.type) + (x.note ? ' · ' + esc(x.note) : '') + '</span><div class="muted">Charge ' + esc(x.use) + ' / ' + esc(x.kw) + ' kW</div>' + ((x.items || []).length ? x.items.map(function (i) { return '<div>' + esc(i) + '</div>'; }).join('') : '<div class="muted">Rien de branché</div>') + '</div>'; });
+    h += sec('⚡', 'Branchements électriques', bp); }
   if ((d.screens || []).length || (d.sceneImg && !d.scene3d)) {
     var b3 = d.sceneImg && !d.scene3d ? '<img class="scene" src="' + d.sceneImg + '">' : '';
     (d.screens || []).forEach(function (s) {
