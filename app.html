@@ -516,7 +516,7 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.15.0';
+const APP_VERSION = '4.16.1';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -2809,8 +2809,9 @@ function decorPrims(p) {
   const F = [], S = [], B = [], lab = [];
   const LD = [0.35, 0.82, 0.45]; const LN = Math.hypot(...LD);
   const PW = typeof powerList === 'function' ? powerList(p).map((pt) => ({ id: 'pw' + pt.id, type: '_pw', name: '⚡ ' + (pt.name || ''), color: powerColor(p, pt.id), place: { x: num(pt.place.x), y: num(pt.place.y), z: 0, rot: 0 } })) : [];
-  decorList(p).concat(PW).forEach((d) => {
-    const T = DECOR_TYPES[d.type] || (d.type === '_pw' ? { def: {}, l: '' } : null); if (!T) return; const v = Object.assign({}, T.def, d); const pl = d.place || { x: 0, y: 0, z: 0, rot: 0 };
+  const VV = p.implant; const PING = VV && VV.kind === 'court' && VV.court === 'pingpong' ? [{ id: '_ping', type: '_ping', G: pingGrid(VV), sep: VV.psep !== false, place: { x: num(VV.x), y: num(VV.y), z: 0, rot: num(VV.rot) } }] : [];
+  decorList(p).concat(PW, PING).forEach((d) => {
+    const T = DECOR_TYPES[d.type] || (d.type === '_pw' || d.type === '_ping' ? { def: {}, l: '' } : null); if (!T) return; const v = Object.assign({}, T.def, d); const pl = d.place || { x: 0, y: 0, z: 0, rot: 0 };
     const th = rad(pl.rot), c = Math.cos(th), sn = Math.sin(th); const W = ([lx, up, lz]) => [num(pl.x) + lx * c - lz * sn, num(pl.z) + up, num(pl.y) + lx * sn + lz * c];
     const face = (pts, col) => { const w = pts.map(W); const u = w[1].map((q, i) => q - w[0][i]), t = w[3].map((q, i) => q - w[0][i]); const n = [u[1] * t[2] - u[2] * t[1], u[2] * t[0] - u[0] * t[2], u[0] * t[1] - u[1] * t[0]]; const nl = Math.hypot(...n) || 1;
       const lam = (n[0] * LD[0] + n[1] * LD[1] + n[2] * LD[2]) / nl / LN; F.push({ w, col: shade(col, lam > 0 ? lam * 0.35 - 0.05 : lam * 0.45 - 0.1) }); };
@@ -2860,6 +2861,12 @@ function decorPrims(p) {
         y -= hh * Math.cos(rad(ang)); z += hh * Math.sin(rad(ang)); ang += num(aim) || 3; } }
     else if (d.type === 'speaker') { const H = num(v.H); seg([0, 0, 0], [0, H - 500, 0], '#8b98a3', 35); seg([-450, 0, -300], [0, 600, 0], '#8b98a3', 25); seg([450, 0, -300], [0, 600, 0], '#8b98a3', 25); seg([0, 0, 520], [0, 600, 0], '#8b98a3', 25);
       box(-280, H - 500, -230, 280, H + 400, 230, '#1c2024'); box(-240, H - 460, 230, 240, H + 360, 236, '#3a4248'); }
+    else if (d.type === '_ping') { const G = d.G; const edges = new Map();
+      G.areas.forEach(([ax, ay]) => { const cx = ax * 1000, cz = ay * 1000; box(cx - 1370, 730, cz - 762, cx + 1370, 760, cz + 762, '#1d3f7a'); box(cx - 1370, 760, cz - 10, cx + 1370, 763, cz + 10, '#ffffff');
+        [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sz]) => box(cx + sx * 1150 - 30, 0, cz + sz * 600 - 30, cx + sx * 1150 + 30, 730, cz + sz * 600 + 30, '#30353a'));
+        box(cx - 8, 760, cz - 915, cx + 8, 912, cz + 915, '#e9edf0');
+        if (d.sep) { const hl = G.aL * 500, hw = G.aW * 500; [[cx - hl, cz - hw, cx + hl, cz - hw], [cx - hl, cz + hw, cx + hl, cz + hw], [cx - hl, cz - hw, cx - hl, cz + hw], [cx + hl, cz - hw, cx + hl, cz + hw]].forEach((e) => { edges.set(e.map((q) => Math.round(q)).join(','), e); }); } });
+      edges.forEach(([x0, z0, x1, z1]) => { if (z0 === z1) box(x0, 0, z0 - 20, x1, 750, z0 + 20, '#1f3f73'); else box(x0 - 20, 0, z0, x0 + 20, 750, z1, '#1f3f73'); }); }
     else if (d.type === '_pw') { box(-220, 0, -160, 220, 520, 160, d.color); box(-120, 380, 161, 120, 470, 167, '#1a1d20'); }
     else if (d.type === 'stack') { const ns = Math.max(0, Math.round(num(v.n))), nm = Math.max(1, Math.round(num(v.m))); for (let i = 0; i < ns; i++) { box(-650, i * 700, -450, 650, i * 700 + 690, 450, '#1a1d20'); box(-600, i * 700 + 40, 450, 600, i * 700 + 650, 456, '#33393e'); }
       let y = ns * 700; box(-660, y, -470, 660, y + 25, 470, '#2b3136'); [-560, 560].forEach((x) => box(x - 40, y + 25, -470, x + 40, y + 125, 470, '#9aa4ab')); [-430, 430].forEach((z) => box(-600, y + 25, z - 30, 600, y + 105, z + 30, '#9aa4ab')); box(-60, y + 25, -470, 60, y + 125, 470, '#7d878e'); y += 125; let z = 0, ang = 0; const hh = 360, dd = 520;
@@ -2870,7 +2877,7 @@ function decorPrims(p) {
     else if (d.type === 'barrier') { const L = num(v.L); const k = Math.max(1, Math.round(L / 1000)); for (let i = 0; i <= k; i++) { const x = -L / 2 + (L * i) / k; seg([x, 0, 0], [x, 1200, 0], ALU, 35); seg([x, 0, 0], [x, 0, -900], ALU, 30); }
       seg([-L / 2, 1200, 0], [L / 2, 1200, 0], ALU, 45); seg([-L / 2, 300, 0], [L / 2, 300, 0], ALU, 30); for (let i = 0; i < k; i++) { const x0 = -L / 2 + (L * i) / k; box(x0 + 20, 320, -4, x0 + L / k - 20, 1180, 4, '#6d777f'); } }
     const top = { truss: sec + 300, goal: num(v.H) + 300, gs: num(v.H) + 300, tower: num(v.H) + 200, stage: num(v.H) + 200, linearray: 400, speaker: num(v.H) + 600, sub: Math.max(1, n) * 700 + 200, _pw: 800, stack: Math.max(0, n) * 700 + Math.max(1, num(v.m)) * 360 + 400, foh: 1100, barrier: 1500, lyre: 800, par: 600, follow: 2100 }[d.type] || 500;
-    lab.push({ at: W([0, top, 0]), txt: d.name || T.l, d });
+    if (d.type !== '_ping') lab.push({ at: W([0, top, 0]), txt: d.name || T.l, d });
   });
   return { F, S, B, lab };
 }
@@ -4315,16 +4322,16 @@ function archThumbSVG(s) {
 const COURTS = [
   ['basket', 'Basket (FIBA 28 × 15)'], ['basket3x3', 'Basket 3×3 (15 × 11)'], ['volley', 'Volley (18 × 9)'], ['beach', 'Beach volley (16 × 8)'],
   ['hand', 'Handball (40 × 20)'], ['futsal', 'Futsal (40 × 20)'], ['foot', 'Football (105 × 68)'], ['rugby', 'Rugby (100 × 70 + en-buts)'],
-  ['tennis', 'Tennis (23,77 × 10,97)'], ['padel', 'Padel (20 × 10)'], ['custom', 'Rectangle libre']
+  ['tennis', 'Tennis (23,77 × 10,97)'], ['padel', 'Padel (20 × 10)'], ['pingpong', 'Tennis de table (aires de jeu + tables)'], ['custom', 'Rectangle libre']
 ];
 const venueCache = { dxf: {}, img: {} };
 /* Zone libre autour des lignes (m) : [côtés, fonds] — limite de l'aire de jeu où l'on pose le boarding */
-const COURT_RUN = { basket: [2, 2], basket3x3: [2, 2], volley: [3, 3], beach: [3, 3], hand: [1, 2], futsal: [1, 2], foot: [3, 5], rugby: [5, 5], tennis: [3.66, 6.4], padel: [0.5, 0.5], custom: [2, 2] };
-const COURT_SURR = { basket: '#8a5a2b', basket3x3: '#2b2f36', volley: '#2f6fb3', beach: '#e9d39b', hand: '#24508f', futsal: '#1f6b4a', foot: '#2f7a36', rugby: '#2f7a36', tennis: '#3c7d5a', padel: '#1f3f73', custom: '#2a343c' };
+const COURT_RUN = { basket: [2, 2], basket3x3: [2, 2], volley: [3, 3], beach: [3, 3], hand: [1, 2], futsal: [1, 2], foot: [3, 5], rugby: [5, 5], tennis: [3.66, 6.4], padel: [0.5, 0.5], pingpong: [1, 1], custom: [2, 2] };
+const COURT_SURR = { basket: '#8a5a2b', basket3x3: '#2b2f36', volley: '#2f6fb3', beach: '#e9d39b', hand: '#24508f', futsal: '#1f6b4a', foot: '#2f7a36', rugby: '#2f7a36', tennis: '#3c7d5a', padel: '#1f3f73', pingpong: '#2a2f36', custom: '#2a343c' };
 function courtRun(V) { const d = COURT_RUN[V.court] || [2, 2]; return { side: V.runS != null && V.runS !== '' ? num(V.runS) : d[0], end: V.runE != null && V.runE !== '' ? num(V.runE) : d[1] }; }
 
 /* ---------- Terrains (mètres, centre = 0, x = longueur, y = largeur) ---------- */
-function courtShapes(type, L0, W0) {
+function courtShapes(type, L0, W0, V) {
   const fills = [], lines = [], dash = [];
   const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
   const arc = (cx, cy, r, a0, a1, n = 40) => { const o = []; for (let i = 0; i <= n; i++) { const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; o.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } return o; };
@@ -4387,18 +4394,32 @@ function courtShapes(type, L0, W0) {
     case 'tennis': L = 23.77; W = 10.97; fill(rect(-18.29, -9.14, 18.29, 9.14), '#3c7d5a'); fill(rect(-11.885, -5.485, 11.885, 5.485), '#2d5aa0');
       lines.push(rect(-11.885, -5.485, 11.885, 5.485), [[-11.885, -4.115], [11.885, -4.115]], [[-11.885, 4.115], [11.885, 4.115]], [[-6.4, -4.115], [-6.4, 4.115]], [[6.4, -4.115], [6.4, 4.115]], [[-6.4, 0], [6.4, 0]], [[11.885, 0], [11.785, 0]], [[-11.885, 0], [-11.785, 0]]); dash.push([[0, -6.4], [0, 6.4]]); break;
     case 'padel': L = 20; W = 10; fill(rect(-10, -5, 10, 5), '#2d5aa0'); lines.push(rect(-10, -5, 10, 5), [[-6.95, -5], [-6.95, 5]], [[6.95, -5], [6.95, 5]], [[-6.95, 0], [6.95, 0]]); dash.push([[0, -5], [0, 5]]); break;
+    case 'pingpong': { const G = pingGrid(V || {}); L = G.L; W = G.W; fill(rect(-L / 2 - 1, -W / 2 - 1, L / 2 + 1, W / 2 + 1), '#2a2f36');
+      G.areas.forEach(([cx, cy]) => { fill(rect(cx - G.aL / 2, cy - G.aW / 2, cx + G.aL / 2, cy + G.aW / 2), '#b0342b'); lines.push(rect(cx - G.aL / 2, cy - G.aW / 2, cx + G.aL / 2, cy + G.aW / 2));
+        fill(rect(cx - 1.37, cy - 0.7625, cx + 1.37, cy + 0.7625), '#1d3f7a'); lines.push(rect(cx - 1.37, cy - 0.7625, cx + 1.37, cy + 0.7625), [[cx - 1.37, cy], [cx + 1.37, cy]], [[cx, cy - 0.915], [cx, cy + 0.915]]); });
+      break; }
     default: L = Math.max(1, num(L0) || 40); W = Math.max(1, num(W0) || 20); fill(rect(-L / 2, -W / 2, L / 2, W / 2), '#3a4650'); lines.push(rect(-L / 2, -W / 2, L / 2, W / 2), [[0, -W / 2], [0, W / 2]]);
   }
   return { L, W, fills, lines, dash };
 }
 
+/* tennis de table : aires de jeu en grille (ITTF : 14 × 7 m, 12 × 6 m courant en national), table 2,74 × 1,525 m au centre */
+function pingGrid(V) {
+  const n = Math.max(1, Math.min(40, Math.round(num(V.pn) || 4))), cols = Math.max(1, Math.min(n, Math.round(num(V.pcols) || Math.min(n, 2)))), rows = Math.ceil(n / cols);
+  const aL = num(V.pL) || 14, aW = num(V.pW) || 7, gap = Math.max(0, num(V.pgap));
+  const gx = Array.from({ length: cols - 1 }, (_, i) => { const v = (V.pgx || [])[i]; return v != null && v !== '' ? Math.max(0, num(v)) : gap; });
+  const gy = Array.from({ length: rows - 1 }, (_, i) => { const v = (V.pgy || [])[i]; return v != null && v !== '' ? Math.max(0, num(v)) : gap; });
+  const L = cols * aL + gx.reduce((a, b) => a + b, 0), W = rows * aW + gy.reduce((a, b) => a + b, 0); const xs = [], ys = []; let x = -L / 2 + aL / 2; for (let c = 0; c < cols; c++) { xs.push(x); x += aL + (gx[c] || 0); } let y = -W / 2 + aW / 2; for (let r = 0; r < rows; r++) { ys.push(y); y += aW + (gy[r] || 0); }
+  const areas = []; for (let i = 0; i < n; i++) areas.push([xs[i % cols], ys[Math.floor(i / cols)]]);
+  return { n, cols, rows, aL, aW, gap, gx, gy, L, W, areas };
+}
 /* ---------- Données & transformation ---------- */
 function venueCfg(p) { if (!p.implant || typeof p.implant !== 'object') p.implant = { kind: 'none', x: 0, y: 0, rot: 0, opacity: 0.85, court: 'basket' }; return p.implant; }
 const venueT = (V) => { const th = num(V.rot) * Math.PI / 180, c = Math.cos(th), s = Math.sin(th); return ([x, y]) => [num(V.x) + x * c - y * s, num(V.y) + x * s + y * c]; };
 /* Primitives en coordonnées de la scène (mm) : { fills, lines, dash, image } */
 function venuePrims(p) {
   const V = p.implant; if (!V || V.kind === 'none') return null; const T = venueT(V);
-  if (V.kind === 'court') { const C = courtShapes(V.court, V.L, V.W); const R = courtRun(V); const m = (pts) => pts.map(([x, y]) => T([x * 1000, y * 1000]));
+  if (V.kind === 'court') { const C = courtShapes(V.court, V.L, V.W, V); const R = courtRun(V); const m = (pts) => pts.map(([x, y]) => T([x * 1000, y * 1000]));
     const ex = C.L / 2 + R.end, ey = C.W / 2 + R.side; const surr = { pts: [[-ex, -ey], [ex, -ey], [ex, ey], [-ex, ey]], color: COURT_SURR[V.court] || '#2a343c' };
     const own = C.fills.length > 1 ? C.fills.slice(1) : C.fills; C.fills = [surr, ...own]; return { fills: C.fills.map((f) => ({ pts: m(f.pts), color: f.color })), lines: C.lines.map(m), dash: C.dash.map(m), lineColor: V.court === 'beach' ? '#1e63c6' : '#ffffff' }; }
   if (V.kind === 'dxf' && V.dxf) { const D = venueCache.dxf[V.dxf.fid]; if (!D) return { fills: [], lines: [], dash: [], missing: !venueCache.dxf.hasOwnProperty(V.dxf.fid) ? 'loading' : 'absent' }; const hid = new Set(V.dxf.hidden || []); const f = D.factor * (num(V.dxf.scale) || 1); const out = []; D.layers.forEach((ly) => { if (!hid.has(ly.name)) ly.polys.forEach((pl) => { const o = []; for (let i = 0; i < pl.length; i += 2) o.push(T([(pl[i] - D.cx) * f, -(pl[i + 1] - D.cy) * f])); out.push(o); }); }); return { fills: [], lines: out, dash: [], lineColor: '#cfe3ee', thin: true }; }
@@ -4526,8 +4547,10 @@ function venueCardHTML(p) {
   const kinds = [['none', 'Aucune'], ['court', '🏟 Terrain de sport'], ['dxf', '📐 Plan DXF / DWG'], ['image', '🖼 Image de plan']];
   const num3 = (key, label, step, val, w = 90) => `<label class="f">${label}<input type="number" step="${step}" data-venue="${key}" value="${val}" style="width:${w}px"></label>`;
   let body = '';
-  if (k === 'court') { const C = courtShapes(V.court, V.L, V.W); body = `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f">Terrain<select data-venue="court">${COURTS.map(([v, l]) => `<option value="${v}" ${V.court === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+  if (k === 'court') { const C = courtShapes(V.court, V.L, V.W, V); body = `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f">Terrain<select data-venue="court">${COURTS.map(([v, l]) => `<option value="${v}" ${V.court === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       ${V.court === 'custom' ? num3('L', 'Longueur (m)', 0.5, num(V.L) || 40) + num3('W', 'Largeur (m)', 0.5, num(V.W) || 20) : ''}
+      ${V.court === 'pingpong' ? (() => { const G = pingGrid(V); return num3('pn', 'Nombre de tables', 1, G.n, 70) + num3('pcols', 'Tables par rangée', 1, G.cols, 70) + `<label class="f">Aire de jeu<select data-venue="parea">${[['14x7', '14 × 7 m (ITTF)'], ['12x6', '12 × 6 m'], ['10x5', '10 × 5 m (loisir)'], ['custom', 'Autre…']].map(([v, l]) => `<option value="${v}" ${(G.aL + 'x' + G.aW) === v || (v === 'custom' && !['14x7', '12x6', '10x5'].includes(G.aL + 'x' + G.aW)) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` + num3('pL', 'Longueur aire (m)', 0.5, G.aL, 70) + num3('pW', 'Largeur aire (m)', 0.5, G.aW, 70) + num3('pgap', 'Allées (toutes, m)', 0.5, G.gap, 70) + `<label class="row small" style="gap:6px;align-self:center"><input type="checkbox" data-venue="psep" ${V.psep !== false ? 'checked' : ''}>Séparations 75 cm (3D)</label>`
+        + (G.cols > 1 || G.rows > 1 ? `<div style="flex-basis:100%"></div><span class="tiny muted" style="align-self:center">Espace libre une à une :</span>` + G.gx.map((v, i) => `<label class="f">Entre colonnes ${i + 1} et ${i + 2} (m)<input type="number" step="0.1" min="0" data-venue="pgx" data-i="${i}" value="${v}" style="width:70px"></label>`).join('') + G.gy.map((v, i) => `<label class="f">Entre rangées ${i + 1} et ${i + 2} (m)<input type="number" step="0.1" min="0" data-venue="pgy" data-i="${i}" value="${v}" style="width:70px"></label>`).join('') : ''); })() : ''}
       ${num3('runS', 'Zone libre côtés (m)', 0.5, courtRun(V).side)}${num3('runE', 'Zone libre fonds (m)', 0.5, courtRun(V).end)}</div>
       <div class="tiny muted" style="margin-top:6px">Terrain ${fmt(C.L, 2)} × ${fmt(C.W, 2)} m · <b>aire de jeu ${fmt(C.L + 2 * courtRun(V).end, 2)} × ${fmt(C.W + 2 * courtRun(V).side, 2)} m</b> (zone libre par défaut du sport, modifiable) — le boarding est posé à la limite de l'aire de jeu.</div>
       ${p.screens.some((x) => isBoard(x) && !x.deco) ? `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px"><label class="f">Boarding sur<select data-venue="boardSides">${BOARD_SIDES.map(([v, l]) => `<option value="${v}" ${(V.boardSides || '4') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>${num3('boardGap', 'Recul supplémentaire (m)', 0.1, num(V.boardGap) || 0)}<button class="sm primary" data-act="sceneAroundNow">⬚ Placer le boarding</button></div>` : ''}`; }
@@ -4553,7 +4576,7 @@ function venueCardHTML(p) {
 function venueDefaultPos(p) {
   const V = venueCfg(p); const objs = sceneObjects(p); let mxZ = 0, cx = 0;
   if (objs.length) { const B = (() => { let a = -Infinity, s = 0, n = 0; objs.forEach((o) => { const W = objW(o); objLocal(o).grid.flat().forEach((q) => { const w = W(q); a = Math.max(a, w[2]); s += w[0]; n++; }); }); return { mxZ: a, cx: s / n }; })(); mxZ = B.mxZ; cx = B.cx; }
-  let half = 10000; if (V.kind === 'court') { const C = courtShapes(V.court, V.L, V.W); half = (num(V.rot) % 180 ? C.L + 2 * courtRun(V).end : C.W + 2 * courtRun(V).side) * 500; } else if (V.kind === 'image' && V.image) half = num(V.image.widthM) * 500 * (V.image.ph / V.image.pw); else if (V.kind === 'dxf' && V.dxf && venueCache.dxf[V.dxf.fid]) half = venueCache.dxf[V.dxf.fid].h * unitFactor(V.dxf.units) / 2;
+  let half = 10000; if (V.kind === 'court') { const C = courtShapes(V.court, V.L, V.W, V); half = (num(V.rot) % 180 ? C.L + 2 * courtRun(V).end : C.W + 2 * courtRun(V).side) * 500; } else if (V.kind === 'image' && V.image) half = num(V.image.widthM) * 500 * (V.image.ph / V.image.pw); else if (V.kind === 'dxf' && V.dxf && venueCache.dxf[V.dxf.fid]) half = venueCache.dxf[V.dxf.fid].h * unitFactor(V.dxf.units) / 2;
   V.x = Math.round(cx / 100) * 100; V.y = Math.round((V.kind === 'court' ? mxZ + 3000 + half : mxZ + half - 3000) / 100) * 100; // plan de salle : les écrans au fond de la salle
 }
 const venueActions = {
@@ -4583,7 +4606,7 @@ const venueActions = {
 function venueChange(t) {
   if (!t.dataset.venue && t.dataset.venueLayer === undefined) return false; const p = curProject(); if (!p) return true; const V = venueCfg(p);
   if (t.dataset.venueLayer !== undefined) { const h = new Set(V.dxf.hidden || []); if (t.checked) h.delete(t.dataset.venueLayer); else h.add(t.dataset.venueLayer); V.dxf.hidden = [...h]; }
-  else { const k = t.dataset.venue; if (k === 'court') { V.court = t.value; V.runS = null; V.runE = null; } else if (k === 'boardSides') V.boardSides = t.value; else if (k === 'runS' || k === 'runE') V[k] = Math.max(0, num(t.value)); else if (k === 'x' || k === 'y') V[k] = Math.round(num(t.value) * 1000); else if (k === 'units') { V.dxf.units = +t.value; const D = venueCache.dxf[V.dxf.fid]; if (D) D.factor = unitFactor(V.dxf.units); } else if (k === 'widthM') V.image.widthM = Math.max(0.5, num(t.value)); else V[k] = num(t.value); }
+  else { const k = t.dataset.venue; if (k === 'court') { V.court = t.value; V.runS = null; V.runE = null; } else if (k === 'psep') V.psep = t.checked; else if (k === 'parea') { if (t.value !== 'custom') { const [l, w] = t.value.split('x'); V.pL = +l; V.pW = +w; } } else if (k === 'pgx' || k === 'pgy') { V[k] = (V[k] || []).slice(); V[k][+t.dataset.i] = Math.max(0, num(t.value)); } else if (k === 'pgap') { V.pgap = Math.max(0, num(t.value)); V.pgx = []; V.pgy = []; } else if (['pn', 'pcols', 'pL', 'pW'].includes(k)) V[k] = Math.max(1, num(t.value)); else if (k === 'boardSides') V.boardSides = t.value; else if (k === 'runS' || k === 'runE') V[k] = Math.max(0, num(t.value)); else if (k === 'x' || k === 'y') V[k] = Math.round(num(t.value) * 1000); else if (k === 'units') { V.dxf.units = +t.value; const D = venueCache.dxf[V.dxf.fid]; if (D) D.factor = unitFactor(V.dxf.units); } else if (k === 'widthM') V.image.widthM = Math.max(0.5, num(t.value)); else V[k] = num(t.value); }
   Store.save(); const y = $main().scrollTop; render(); $main().scrollTop = y; return true;
 }
 
