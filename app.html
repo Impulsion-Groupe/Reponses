@@ -516,7 +516,7 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.16.1';
+const APP_VERSION = '4.17.1';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -2783,7 +2783,7 @@ function rentmanChange(t) {
    les devis, les dispos ou les poids/puissances.
    p.decor = [{ id, type, name, place: { x, y (profondeur), z (hauteur), rot }, L, D, H, sec, n, aim, color }]
    ===================================================================== */
-const DECOR_GROUPS = [['struct', '🏗️ Structure'], ['light', '💡 Lumière'], ['sound', '🔊 Son'], ['other', '🧱 Autres']];
+const DECOR_GROUPS = [['struct', '🏗️ Structure'], ['light', '💡 Lumière'], ['sound', '🔊 Son'], ['video', '🎥 Vidéo'], ['other', '🧱 Autres']];
 const DECOR_TYPES = {
   truss: { g: 'struct', l: 'Pont de truss (suspendu)', ic: '➖', def: { L: 8000, z: 6000, sec: 290, n: 4, aim: 25, color: '#9fd0ff' }, f: ['L', 'sec', 'n', 'aim', 'color'] },
   goal: { g: 'struct', l: 'Portique truss (2 tours + pont)', ic: '⊓', def: { L: 8000, H: 5000, sec: 290, n: 4, aim: 25, color: '#9fd0ff' }, f: ['L', 'H', 'sec', 'n', 'aim', 'color'] },
@@ -2798,9 +2798,14 @@ const DECOR_TYPES = {
   stack: { g: 'sound', l: 'Ground stack (subs + têtes line array)', ic: '🔊', def: { n: 2, m: 4, aim: 3 }, f: ['n', 'm', 'aim'] },
   sub: { g: 'sound', l: 'Subs (empilés)', ic: '⬛', def: { n: 2 }, f: ['n'] },
   foh: { g: 'other', l: 'Régie (FOH)', ic: '🎛️', def: { L: 3000, D: 1500 }, f: ['L', 'D'] },
-  barrier: { g: 'other', l: 'Barrières crash', ic: '🚧', def: { L: 10000 }, f: ['L'] }
+  barrier: { g: 'other', l: 'Barrières crash', ic: '🚧', def: { L: 10000 }, f: ['L'] },
+  tv: { g: 'video', l: 'Écran TV sur pied', ic: '📺', def: { inch: 65, H: 1500 }, f: ['inch', 'H'] },
+  camera: { g: 'video', l: 'Caméra sur trépied', ic: '🎥', def: { H: 1600 }, f: ['H'] },
+  ptz: { g: 'video', l: 'Caméra PTZ sur pied', ic: '📹', def: { H: 2200 }, f: ['H'] },
+  tribune: { g: 'other', l: 'Tribune / gradins', ic: '🏟️', def: { L: 10000, n: 6, color: '#2f6fb3' }, f: ['L', 'n', 'color'] },
+  tunnel: { g: 'other', l: 'Tunnel d\'entrée', ic: '🚇', def: { L: 6000, D: 3000, H: 2600, color: '#d23b3b', shape: 'arche' }, f: ['shape', 'L', 'D', 'H', 'color'] }
 };
-const DECOR_F = { L: ['Longueur (m)', 1000, 0.5], D: ['Profondeur (m)', 1000, 0.5], H: ['Hauteur (m)', 1000, 0.1], sec: ['Section truss', 1, 0], n: ['Nombre', 1, 1], m: ['Têtes line array', 1, 1], aim: ['Inclinaison (°)', 1, 5], color: ['Couleur faisceau', 0, 0] };
+const DECOR_F = { L: ['Longueur (m)', 1000, 0.5], D: ['Profondeur (m)', 1000, 0.5], H: ['Hauteur (m)', 1000, 0.1], sec: ['Section truss', 1, 0], n: ['Nombre', 1, 1], m: ['Têtes line array', 1, 1], inch: ['Taille (pouces)', 1, 5], shape: ['Forme', 0, 0], aim: ['Inclinaison (°)', 1, 5], color: ['Couleur faisceau', 0, 0] };
 const decorList = (p) => (p.decor = p.decor || []);
 const ALU = '#c3c9cf', BLACK = '#24292d';
 
@@ -2867,6 +2872,18 @@ function decorPrims(p) {
         box(cx - 8, 760, cz - 915, cx + 8, 912, cz + 915, '#e9edf0');
         if (d.sep) { const hl = G.aL * 500, hw = G.aW * 500; [[cx - hl, cz - hw, cx + hl, cz - hw], [cx - hl, cz + hw, cx + hl, cz + hw], [cx - hl, cz - hw, cx - hl, cz + hw], [cx + hl, cz - hw, cx + hl, cz + hw]].forEach((e) => { edges.set(e.map((q) => Math.round(q)).join(','), e); }); } });
       edges.forEach(([x0, z0, x1, z1]) => { if (z0 === z1) box(x0, 0, z0 - 20, x1, 750, z0 + 20, '#1f3f73'); else box(x0 - 20, 0, z0, x0 + 20, 750, z1, '#1f3f73'); }); }
+    else if (d.type === 'tv') { const di = (num(v.inch) || 65) * 25.4, w = di * 0.8716, h = di * 0.4903, H = num(v.H) || 1500; const y0 = H - h / 2;
+      box(-450, 0, -350, 450, 30, 350, '#2b3136'); box(-35, 30, -35, 35, y0 + 100, 35, '#555d63'); box(-w / 2 - 15, y0 - 15, 40, w / 2 + 15, y0 + h + 15, 100, '#111417'); box(-w / 2, y0, 100, w / 2, y0 + h, 104, '#1d5a96'); }
+    else if (d.type === 'camera') { const H = num(v.H) || 1600; [[-450, 300], [450, 300], [0, -520]].forEach(([x, z]) => seg([x, 0, z], [0, H - 250, 0], '#5d666d', 30)); box(-90, H - 250, -90, 90, H - 120, 90, '#2b3136');
+      box(-130, H - 120, -260, 130, H + 150, 280, '#23272b'); box(-70, H - 60, -560, 70, H + 80, -260, '#15181a'); box(-75, H - 65, -568, 75, H + 85, -560, '#3a6ea5'); box(60, H + 150, -120, 180, H + 260, 60, '#2b3136'); seg([0, H, 280], [0, H - 150, 700], '#5d666d', 25); }
+    else if (d.type === 'ptz') { const H = num(v.H) || 2200; [[-400, 260], [400, 260], [0, -460]].forEach(([x, z]) => seg([x, 0, z], [0, Math.min(900, H), 0], '#5d666d', 28)); box(-25, 0, -25, 25, H - 120, 25, '#5d666d');
+      box(-110, H - 120, -110, 110, H - 80, 110, '#e3e6e8'); box(-90, H - 80, -120, 90, H + 120, 90, '#e3e6e8'); box(-60, H - 30, -130, 60, H + 70, -120, '#1d2b38'); }
+    else if (d.type === 'tribune') { const L = num(v.L), k = Math.max(1, Math.round(n)); const dep = 850, rise = 420; const seat = v.color || '#2f6fb3';
+      for (let i = 0; i < k; i++) { const z0 = i * dep, h = (i + 1) * rise; box(-L / 2, 0, z0, L / 2, h, z0 + dep, i % 2 ? '#5a636a' : '#646d74'); box(-L / 2 + 50, h, z0 + 250, L / 2 - 50, h + 120, z0 + 650, seat); box(-L / 2 + 50, h + 120, z0 + 600, L / 2 - 50, h + 450, z0 + 680, seat); }
+      const top = k * rise; seg([-L / 2, top + 1000, k * dep], [L / 2, top + 1000, k * dep], ALU, 45); seg([-L / 2, top, k * dep], [-L / 2, top + 1000, k * dep], ALU, 40); seg([L / 2, top, k * dep], [L / 2, top + 1000, k * dep], ALU, 40); }
+    else if (d.type === 'tunnel') { const L = num(v.L), Wd = num(v.D), H = num(v.H), col = v.color || '#d23b3b'; const rectT = v.shape === 'rect'; const P = []; if (rectT) P.push([Wd / 2, 0], [Wd / 2, H], [-Wd / 2, H], [-Wd / 2, 0]); else for (let i = 0; i <= 12; i++) { const t = Math.PI * i / 12; P.push([(Wd / 2) * Math.cos(t), Math.max(0, H * Math.sin(t))]); } const N = P.length - 1;
+      for (let i = 0; i < N; i++) { const [x0, y0] = P[i], [x1, y1] = P[i + 1]; const q = [[x0, y0, -L / 2], [x1, y1, -L / 2], [x1, y1, L / 2], [x0, y0, L / 2]]; const c2 = i % 2 ? col : shade(col, -0.08); face(q, c2); face(q.slice().reverse(), shade(col, -0.35)); }
+      [-L / 2, L / 2].forEach((z) => { for (let i = 0; i < N; i++) { const [x0, y0] = P[i], [x1, y1] = P[i + 1]; seg([x0, y0, z], [x1, y1, z], '#f2f2f2', 140); } }); }
     else if (d.type === '_pw') { box(-220, 0, -160, 220, 520, 160, d.color); box(-120, 380, 161, 120, 470, 167, '#1a1d20'); }
     else if (d.type === 'stack') { const ns = Math.max(0, Math.round(num(v.n))), nm = Math.max(1, Math.round(num(v.m))); for (let i = 0; i < ns; i++) { box(-650, i * 700, -450, 650, i * 700 + 690, 450, '#1a1d20'); box(-600, i * 700 + 40, 450, 600, i * 700 + 650, 456, '#33393e'); }
       let y = ns * 700; box(-660, y, -470, 660, y + 25, 470, '#2b3136'); [-560, 560].forEach((x) => box(x - 40, y + 25, -470, x + 40, y + 125, 470, '#9aa4ab')); [-430, 430].forEach((z) => box(-600, y + 25, z - 30, 600, y + 105, z + 30, '#9aa4ab')); box(-60, y + 25, -470, 60, y + 125, 470, '#7d878e'); y += 125; let z = 0, ang = 0; const hh = 360, dd = 520;
@@ -2876,7 +2893,7 @@ function decorPrims(p) {
       box(-L / 2 + 220, 900, -D / 2 + 170, -70, 906, D / 2 - 270, '#2d6f86'); }
     else if (d.type === 'barrier') { const L = num(v.L); const k = Math.max(1, Math.round(L / 1000)); for (let i = 0; i <= k; i++) { const x = -L / 2 + (L * i) / k; seg([x, 0, 0], [x, 1200, 0], ALU, 35); seg([x, 0, 0], [x, 0, -900], ALU, 30); }
       seg([-L / 2, 1200, 0], [L / 2, 1200, 0], ALU, 45); seg([-L / 2, 300, 0], [L / 2, 300, 0], ALU, 30); for (let i = 0; i < k; i++) { const x0 = -L / 2 + (L * i) / k; box(x0 + 20, 320, -4, x0 + L / k - 20, 1180, 4, '#6d777f'); } }
-    const top = { truss: sec + 300, goal: num(v.H) + 300, gs: num(v.H) + 300, tower: num(v.H) + 200, stage: num(v.H) + 200, linearray: 400, speaker: num(v.H) + 600, sub: Math.max(1, n) * 700 + 200, _pw: 800, stack: Math.max(0, n) * 700 + Math.max(1, num(v.m)) * 360 + 400, foh: 1100, barrier: 1500, lyre: 800, par: 600, follow: 2100 }[d.type] || 500;
+    const top = { tv: (num(v.H) || 1500) + (num(v.inch) || 65) * 12.5 + 200, camera: (num(v.H) || 1600) + 500, ptz: (num(v.H) || 2200) + 400, tribune: Math.max(1, n) * 420 + 1300, tunnel: num(v.H) + 300, truss: sec + 300, goal: num(v.H) + 300, gs: num(v.H) + 300, tower: num(v.H) + 200, stage: num(v.H) + 200, linearray: 400, speaker: num(v.H) + 600, sub: Math.max(1, n) * 700 + 200, _pw: 800, stack: Math.max(0, n) * 700 + Math.max(1, num(v.m)) * 360 + 400, foh: 1100, barrier: 1500, lyre: 800, par: 600, follow: 2100 }[d.type] || 500;
     if (d.type !== '_ping') lab.push({ at: W([0, top, 0]), txt: d.name || T.l, d });
   });
   return { F, S, B, lab };
@@ -2903,7 +2920,7 @@ function decorPlanSVG(p, S, T) {
   decorList(p).forEach((d) => {
     const Ty = DECOR_TYPES[d.type]; if (!Ty) return; const v = Object.assign({}, Ty.def, d); const pl = d.place || {}; const th = rad(pl.rot), c = Math.cos(th), sn = Math.sin(th);
     const W = (lx, lz) => [num(pl.x) + lx * c - lz * sn, num(pl.y) + lx * sn + lz * c];
-    const fp = { truss: [num(v.L), num(v.sec)], goal: [num(v.L) + 800, 800], gs: [num(v.L) + 1000, num(v.D) + 1000], tower: [900, 900], stage: [num(v.L), num(v.D)], lyre: [Math.max(500, (Math.max(1, num(v.n)) > 1 ? num(v.L) : 0) + 500), 400], par: [Math.max(400, (Math.max(1, num(v.n)) > 1 ? num(v.L) : 0) + 400), 400], follow: [1100, 1100], linearray: [1200, 600], stack: [1300, 900], speaker: [1000, 900], sub: [1300, 900], foh: [num(v.L), num(v.D)], barrier: [num(v.L), 900] }[d.type] || [1000, 1000];
+    const fp = { tv: [(num(v.inch) || 65) * 22.2, 700], camera: [1100, 1100], ptz: [900, 800], tribune: [num(v.L), Math.max(1, num(v.n)) * 850], tunnel: [num(v.D), num(v.L)], truss: [num(v.L), num(v.sec)], goal: [num(v.L) + 800, 800], gs: [num(v.L) + 1000, num(v.D) + 1000], tower: [900, 900], stage: [num(v.L), num(v.D)], lyre: [Math.max(500, (Math.max(1, num(v.n)) > 1 ? num(v.L) : 0) + 500), 400], par: [Math.max(400, (Math.max(1, num(v.n)) > 1 ? num(v.L) : 0) + 400), 400], follow: [1100, 1100], linearray: [1200, 600], stack: [1300, 900], speaker: [1000, 900], sub: [1300, 900], foh: [num(v.L), num(v.D)], barrier: [num(v.L), 900] }[d.type] || [1000, 1000];
     const [w, h] = fp; const poly = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(([a, b]) => W(a, b).join(',')).join(' ');
     const sel = ui.sceneSel === 'dec:' + d.id; const hang = ['truss', 'linearray'].includes(d.type) || (d.type === 'lyre' && num(pl.z) > 800);
     s += `<g class="pl-scr" data-scr="dec:${d.id}" style="cursor:move"><polygon points="${poly}" fill="${T.mut}" fill-opacity="${sel ? 0.35 : 0.14}" stroke="${T.mut}" stroke-width="${S * (sel ? 2.4 : 1.2)}" ${hang ? `stroke-dasharray="${S * 6},${S * 4}"` : ''}/>`;
@@ -2919,11 +2936,15 @@ function decorCardHTML(p) {
     <select data-dec-add><option value="">＋ Ajouter un élément…</option>${DECOR_GROUPS.map(([g, gl]) => `<optgroup label="${gl}">${Object.entries(DECOR_TYPES).filter(([, t]) => t.g === g).map(([k, t]) => `<option value="${k}">${t.ic} ${t.l}</option>`).join('')}</optgroup>`).join('')}</select></div></div>
     ${L.length ? `<div style="overflow:auto;margin-top:10px"><table><tr><th>Élément</th><th>X (m)</th><th>Prof. (m)</th><th>Haut. (m)</th><th>Rot. (°)</th><th>Réglages</th><th></th></tr>
       ${L.map((d) => { const T = DECOR_TYPES[d.type] || {}; const v = Object.assign({}, T.def, d); const pl = d.place || {};
-        const fld = (T.f || []).map((k) => { const [lab, mul, step] = DECOR_F[k]; if (k === 'color') return `<label class="tiny muted">${lab} <input type="color" data-dec="color" data-id="${d.id}" value="${esc(v.color || '#ffffff')}" style="width:34px;height:24px;padding:0;vertical-align:middle"></label>`;
+        const fld = (T.f || []).map((k) => { const [lab, mul, step] = DECOR_F[k]; if (k === 'color') return `<label class="tiny muted">${DECOR_TYPES[d.type].g === 'light' || ['truss', 'goal', 'gs'].includes(d.type) ? lab : 'Couleur'} <input type="color" data-dec="color" data-id="${d.id}" value="${esc(v.color || '#ffffff')}" style="width:34px;height:24px;padding:0;vertical-align:middle"></label>`;
           if (k === 'sec') return `<label class="tiny muted">${lab} <select data-dec="sec" data-id="${d.id}">${[290, 390, 520].map((x) => `<option ${num(v.sec) === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>`;
           if (k === 'm') return `<label class="tiny muted">Têtes line array ${inp(d, 'm', 1, num(v.m), 52)}</label>`;
-          if (k === 'n') return `<label class="tiny muted">${d.type === 'linearray' ? 'Boîtes' : d.type === 'sub' || d.type === 'stack' ? 'Subs' : ['truss', 'goal', 'gs'].includes(d.type) ? 'Lyres' : 'Nombre'} ${inp(d, 'n', 1, num(v.n), 52)}</label>`;
+          if (k === 'shape') return `<label class="tiny muted">Forme <select data-dec="shape" data-id="${d.id}"><option value="arche" ${v.shape !== 'rect' ? 'selected' : ''}>Arrondi</option><option value="rect" ${v.shape === 'rect' ? 'selected' : ''}>Rectangle</option></select></label>`;
+          if (k === 'inch') return `<label class="tiny muted">Taille <select data-dec="inch" data-id="${d.id}">${[43, 50, 55, 65, 75, 86, 98].map((x) => `<option ${num(v.inch) === x ? 'selected' : ''}>${x}</option>`).join('')}</select> pouces</label>`;
+          if (k === 'n') return `<label class="tiny muted">${d.type === 'tribune' ? 'Rangs' : d.type === 'linearray' ? 'Boîtes' : d.type === 'sub' || d.type === 'stack' ? 'Subs' : ['truss', 'goal', 'gs'].includes(d.type) ? 'Lyres' : 'Nombre'} ${inp(d, 'n', 1, num(v.n), 52)}</label>`;
           if (k === 'aim') return `<label class="tiny muted">${d.type === 'linearray' || d.type === 'stack' ? 'Angle entre boîtes (°)' : 'Inclinaison (°)'} ${inp(d, 'aim', d.type === 'linearray' ? 1 : 5, num(v.aim), 52)}</label>`;
+          if (k === 'H' && ['tv', 'camera', 'ptz'].includes(d.type)) return `<label class="tiny muted">${d.type === 'tv' ? 'Hauteur centre écran' : 'Hauteur objectif'} (m) ${inp(d, 'H', 0.1, fmt3(v.H), 58)}</label>`;
+          if (k === 'D' && d.type === 'tunnel') return `<label class="tiny muted">Largeur (m) ${inp(d, 'D', 0.1, fmt3(v.D), 58)}</label>`;
           if (k === 'L' && ['lyre', 'par'].includes(d.type)) return `<label class="tiny muted">Écart total (m) ${inp(d, 'L', 0.5, fmt3(v.L), 58)}</label>`;
           return `<label class="tiny muted">${lab} ${inp(d, k, step, fmt3(v[k]), 58)}</label>`; }).join(' ');
         return `<tr class="${ui.sceneSel === 'dec:' + d.id ? 'sel-row' : ''}"><td>${T.ic || ''} <input data-dec="name" data-id="${d.id}" value="${esc(d.name || T.l || '')}" style="width:170px"></td>
@@ -2936,7 +2957,7 @@ function decorDefaultPlace(p, type) {
   const base = { x: Math.round(cx / 100) * 100, y: 0, z: 0, rot: 0 };
   const T = { truss: { y: -600, z: Math.max(4000, Math.ceil((top + 800) / 500) * 500) }, goal: { y: -800 }, gs: { y: 0 }, tower: { x: Math.round(right + 1200) }, stage: { y: 3300 },
     linearray: { x: Math.round(right + 1800), y: 600, z: Math.max(6000, top + 2000) }, speaker: { x: Math.round(right + 1500), y: 1500 }, stack: { x: Math.round(right + 1800), y: 1200 }, sub: { x: Math.round(left - 1500), y: 1500 }, foh: { y: Math.max(front, 0) + 15000 },
-    barrier: { y: Math.max(front, 0) + 8000 }, lyre: { y: 1500 }, par: { y: -400 }, follow: { x: Math.round(cx / 100) * 100 + 4500, y: Math.max(front, 0) + 15000, rot: 0 } }[type] || {};
+    barrier: { y: Math.max(front, 0) + 8000 }, tv: { x: Math.round(right + 1200), y: 800 }, camera: { x: Math.round(cx / 100) * 100 - 2500, y: Math.max(front, 0) + 9000 }, ptz: { x: Math.round(left - 1500), y: 2500 }, tribune: { y: Math.max(front, 0) + 12000 }, tunnel: { x: Math.round(left - 3500), y: 3000 }, lyre: { y: 1500 }, par: { y: -400 }, follow: { x: Math.round(cx / 100) * 100 + 4500, y: Math.max(front, 0) + 15000, rot: 0 } }[type] || {};
   return Object.assign(base, T);
 }
 const decorActions = {
@@ -2950,7 +2971,7 @@ function decorChange(t) {
   if (t.dataset.sceneDeclab !== undefined) { ui.sceneView.decorLabels = t.checked; render(); return true; }
   if (t.dataset.dec) {
     const d = decorList(p).find((x) => x.id === t.dataset.id); if (!d) return true; const k = t.dataset.dec; d.place = d.place || { x: 0, y: 0, z: 0, rot: 0 };
-    if (k === 'name' || k === 'color') d[k] = t.value; else if (k === 'sec' || k === 'n' || k === 'm' || k === 'aim') d[k] = Math.max(0, num(t.value));
+    if (k === 'name' || k === 'color' || k === 'shape') d[k] = t.value; else if (k === 'sec' || k === 'n' || k === 'm' || k === 'aim' || k === 'inch') d[k] = Math.max(0, num(t.value));
     else if (['px', 'py', 'pz'].includes(k)) d.place[k.slice(1)] = Math.round(num(t.value) * 1000); else if (k === 'rot') d.place.rot = Math.max(-180, Math.min(180, num(t.value))); else d[k] = Math.max(100, Math.round(num(t.value) * 1000));
     if (k === 'pz') d.place.z = Math.max(0, d.place.z); ui.sceneSel = 'dec:' + d.id; Store.save(); const y = $main().scrollTop; render(); $main().scrollTop = y; return true;
   }
@@ -2976,7 +2997,7 @@ const POWER_TYPES = {
 };
 const POWER_COLORS = ['#ffcc33', '#ff8a3d', '#4fd1ff', '#9b7bff', '#3ccf8e', '#ff5d9e', '#c6e85b', '#ffffff'];
 const DECOR_WATTS = { truss: (v) => num(v.n) * 450, goal: (v) => num(v.n) * 450, gs: (v) => num(v.n) * 450, lyre: (v) => Math.max(1, num(v.n)) * 450, par: (v) => Math.max(1, num(v.n)) * 150, follow: () => 1200,
-  linearray: (v) => Math.max(1, num(v.n)) * 800, stack: (v) => num(v.n) * 1500 + Math.max(1, num(v.m)) * 800, speaker: () => 1000, sub: (v) => Math.max(1, num(v.n)) * 1500, foh: () => 1500 };
+  linearray: (v) => Math.max(1, num(v.n)) * 800, stack: (v) => num(v.n) * 1500 + Math.max(1, num(v.m)) * 800, speaker: () => 1000, sub: (v) => Math.max(1, num(v.n)) * 1500, foh: () => 1500, tv: (v) => ((num(v.inch) || 65) >= 75 ? 400 : 250), camera: () => 60, ptz: () => 40 };
 const powerList = (p) => (p.power = p.power || []);
 const powerMap = (p) => (p.powerMap = p.powerMap || {});
 const powerKw = (pt) => (pt.kw != null && pt.kw !== '' ? num(pt.kw) : (POWER_TYPES[pt.type] || POWER_TYPES.autre).kw);
@@ -2987,7 +3008,7 @@ function powerLoads(p) {
   p.screens.forEach((s) => { const objs = sceneObjects(p).filter((o) => o.s === s && o.holder.place); if (!objs.length) return; const c = objs.reduce((a, o) => [a[0] + num(o.holder.place.x) / objs.length, a[1] + num(o.holder.place.y) / objs.length], [0, 0]);
     out.push({ key: 'scr:' + s.id, name: s.name, who: 'Écran LED', ic: '🟦', w: screenGeometry(s).pMax, at: c }); });
   decorList(p).forEach((d) => { const f = DECOR_WATTS[d.type]; const T = DECOR_TYPES[d.type] || {}; const v = Object.assign({}, T.def, d); const w = d.watts != null && d.watts !== '' ? num(d.watts) : f ? f(v) : 0; if (!w && !(d.watts != null && d.watts !== '')) return;
-    out.push({ key: 'dec:' + d.id, name: d.name || T.l, who: ['truss', 'goal', 'gs'].includes(d.type) && num(v.n) > 0 ? 'Lumière' : { light: 'Lumière', sound: 'Son', struct: 'Structure', other: 'Autre' }[T.g] || 'Autre', ic: T.ic || '', w, at: [num((d.place || {}).x), num((d.place || {}).y)], dec: d }); });
+    out.push({ key: 'dec:' + d.id, name: d.name || T.l, who: ['truss', 'goal', 'gs'].includes(d.type) && num(v.n) > 0 ? 'Lumière' : { light: 'Lumière', sound: 'Son', video: 'Vidéo', struct: 'Structure', other: 'Autre' }[T.g] || 'Autre', ic: T.ic || '', w, at: [num((d.place || {}).x), num((d.place || {}).y)], dec: d }); });
   return out;
 }
 function powerUse(p) { const M = powerMap(p); const use = {}; powerLoads(p).forEach((l) => { const id = M[l.key]; if (id && powerList(p).some((x) => x.id === id)) use[id] = (use[id] || 0) + l.w; }); return use; }
@@ -3173,6 +3194,7 @@ function drawScene(canvas, p, view, size) {
     labels.push({ o, at: P(W([0, loc.height + 250, 0])) });
   });
   const decLab = []; decorItems3D(p, P, view).forEach((it) => { if (it.lab) decLab.push(it); else quads.push(it); });
+  if (view.labels !== false) { const VP = typeof venuePrims === 'function' ? venuePrims(p) : null; ((VP && VP.texts) || []).forEach((x) => { const q = P([x.at[0], 400, x.at[1]]); if (isFinite(q[0])) decLab.push({ lab: q, txt: x.t }); }); }
   quads.sort((a, b) => a.z - b.z);
   quads.forEach((q) => { if (q.dec && drawDecorItem(ctx, q)) return;
     if (q.line) { ctx.strokeStyle = 'rgba(139,162,174,.45)'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(q.line[0][0], q.line[0][1]); ctx.lineTo(q.line[1][0], q.line[1][1]); ctx.stroke(); ctx.setLineDash([]); return; }
@@ -3377,6 +3399,7 @@ function scene3dData(p) {
     lab.push([o.z ? `${o.full} · ${o.cols * o.rows} pan. · ${fmt(loc.width / 1000, 1)} m` : `${o.name} · ${fmt(loc.width / 1000, 2)}×${fmt(loc.height / 1000, 2)} m`, ci(o.color), cm(at[0]), cm(at[1]), cm(at[2])]);
   });
   const B = sceneBounds(p);
+  { const VP = typeof venuePrims === 'function' ? venuePrims(p) : null; ((VP && VP.texts) || []).forEach((x) => lab.push([x.t, ci('#ffffff'), cm(x.at[0]), 30, cm(x.at[1])])); }
   const DD = decor3dData(p, ci, cm);
   const out = { v: 1, pal, q, lab, posts, dq: DD.dq, dl: DD.dl, b: [B.mnX, B.mxX, B.mnZ, B.mxZ, B.mxY].map(cm) };
   // Sol : terrain, plan DXF ou image (allégés)
@@ -4332,7 +4355,7 @@ function courtRun(V) { const d = COURT_RUN[V.court] || [2, 2]; return { side: V.
 
 /* ---------- Terrains (mètres, centre = 0, x = longueur, y = largeur) ---------- */
 function courtShapes(type, L0, W0, V) {
-  const fills = [], lines = [], dash = [];
+  const fills = [], lines = [], dash = [], texts = [];
   const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
   const arc = (cx, cy, r, a0, a1, n = 40) => { const o = []; for (let i = 0; i <= n; i++) { const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; o.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } return o; };
   const circle = (cx, cy, r) => arc(cx, cy, r, 0, 360, 64);
@@ -4395,15 +4418,18 @@ function courtShapes(type, L0, W0, V) {
       lines.push(rect(-11.885, -5.485, 11.885, 5.485), [[-11.885, -4.115], [11.885, -4.115]], [[-11.885, 4.115], [11.885, 4.115]], [[-6.4, -4.115], [-6.4, 4.115]], [[6.4, -4.115], [6.4, 4.115]], [[-6.4, 0], [6.4, 0]], [[11.885, 0], [11.785, 0]], [[-11.885, 0], [-11.785, 0]]); dash.push([[0, -6.4], [0, 6.4]]); break;
     case 'padel': L = 20; W = 10; fill(rect(-10, -5, 10, 5), '#2d5aa0'); lines.push(rect(-10, -5, 10, 5), [[-6.95, -5], [-6.95, 5]], [[6.95, -5], [6.95, 5]], [[-6.95, 0], [6.95, 0]]); dash.push([[0, -5], [0, 5]]); break;
     case 'pingpong': { const G = pingGrid(V || {}); L = G.L; W = G.W; fill(rect(-L / 2 - 1, -W / 2 - 1, L / 2 + 1, W / 2 + 1), '#2a2f36');
-      G.areas.forEach(([cx, cy]) => { fill(rect(cx - G.aL / 2, cy - G.aW / 2, cx + G.aL / 2, cy + G.aW / 2), '#b0342b'); lines.push(rect(cx - G.aL / 2, cy - G.aW / 2, cx + G.aL / 2, cy + G.aW / 2));
+      G.areas.forEach(([cx, cy], i) => { fill(rect(cx - G.aL / 2, cy - G.aW / 2, cx + G.aL / 2, cy + G.aW / 2), pingColor(V || {}, i)); texts.push({ at: [cx, cy - Math.min(G.aW / 2 - 0.7, 2.2)], t: pingName(V || {}, i) }); lines.push(rect(cx - G.aL / 2, cy - G.aW / 2, cx + G.aL / 2, cy + G.aW / 2));
         fill(rect(cx - 1.37, cy - 0.7625, cx + 1.37, cy + 0.7625), '#1d3f7a'); lines.push(rect(cx - 1.37, cy - 0.7625, cx + 1.37, cy + 0.7625), [[cx - 1.37, cy], [cx + 1.37, cy]], [[cx, cy - 0.915], [cx, cy + 0.915]]); });
       break; }
     default: L = Math.max(1, num(L0) || 40); W = Math.max(1, num(W0) || 20); fill(rect(-L / 2, -W / 2, L / 2, W / 2), '#3a4650'); lines.push(rect(-L / 2, -W / 2, L / 2, W / 2), [[0, -W / 2], [0, W / 2]]);
   }
-  return { L, W, fills, lines, dash };
+  return { L, W, fills, lines, dash, texts };
 }
 
 /* tennis de table : aires de jeu en grille (ITTF : 14 × 7 m, 12 × 6 m courant en national), table 2,74 × 1,525 m au centre */
+const PING_COLORS = [['#b0342b', 'Rouge'], ['#1f4e9c', 'Bleu'], ['#2f7a4a', 'Vert'], ['#7a4aa0', 'Violet'], ['#c07a1a', 'Orange'], ['#5a6570', 'Gris'], ['#a3305e', 'Framboise'], ['#1b6f78', 'Turquoise']];
+const pingColor = (V, i) => (V.pcolors || [])[i] || PING_COLORS[i % PING_COLORS.length][0];
+const pingName = (V, i) => ((V.pnames || [])[i] || '').trim() || `Table ${i + 1}`;
 function pingGrid(V) {
   const n = Math.max(1, Math.min(40, Math.round(num(V.pn) || 4))), cols = Math.max(1, Math.min(n, Math.round(num(V.pcols) || Math.min(n, 2)))), rows = Math.ceil(n / cols);
   const aL = num(V.pL) || 14, aW = num(V.pW) || 7, gap = Math.max(0, num(V.pgap));
@@ -4421,7 +4447,7 @@ function venuePrims(p) {
   const V = p.implant; if (!V || V.kind === 'none') return null; const T = venueT(V);
   if (V.kind === 'court') { const C = courtShapes(V.court, V.L, V.W, V); const R = courtRun(V); const m = (pts) => pts.map(([x, y]) => T([x * 1000, y * 1000]));
     const ex = C.L / 2 + R.end, ey = C.W / 2 + R.side; const surr = { pts: [[-ex, -ey], [ex, -ey], [ex, ey], [-ex, ey]], color: COURT_SURR[V.court] || '#2a343c' };
-    const own = C.fills.length > 1 ? C.fills.slice(1) : C.fills; C.fills = [surr, ...own]; return { fills: C.fills.map((f) => ({ pts: m(f.pts), color: f.color })), lines: C.lines.map(m), dash: C.dash.map(m), lineColor: V.court === 'beach' ? '#1e63c6' : '#ffffff' }; }
+    const own = C.fills.length > 1 ? C.fills.slice(1) : C.fills; C.fills = [surr, ...own]; return { texts: (C.texts || []).map((x) => ({ at: T([x.at[0] * 1000, x.at[1] * 1000]), t: x.t })), fills: C.fills.map((f) => ({ pts: m(f.pts), color: f.color })), lines: C.lines.map(m), dash: C.dash.map(m), lineColor: V.court === 'beach' ? '#1e63c6' : '#ffffff' }; }
   if (V.kind === 'dxf' && V.dxf) { const D = venueCache.dxf[V.dxf.fid]; if (!D) return { fills: [], lines: [], dash: [], missing: !venueCache.dxf.hasOwnProperty(V.dxf.fid) ? 'loading' : 'absent' }; const hid = new Set(V.dxf.hidden || []); const f = D.factor * (num(V.dxf.scale) || 1); const out = []; D.layers.forEach((ly) => { if (!hid.has(ly.name)) ly.polys.forEach((pl) => { const o = []; for (let i = 0; i < pl.length; i += 2) o.push(T([(pl[i] - D.cx) * f, -(pl[i + 1] - D.cy) * f])); out.push(o); }); }); return { fills: [], lines: out, dash: [], lineColor: '#cfe3ee', thin: true }; }
   if (V.kind === 'image' && V.image) { const im = venueCache.img[V.image.fid]; const w = num(V.image.widthM) * 1000 || 20000; const h = w * (num(V.image.ph) || 1) / (num(V.image.pw) || 1); const corners = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(T); return { fills: [], lines: [], dash: [], image: im ? { im, corners, w, h } : null, missing: im ? null : 'absent' }; }
   return null;
@@ -4445,6 +4471,7 @@ function venueSVG(p, S) {
   const lw = P.thin ? S * 0.8 : Math.max(S * 1.2, 50);
   P.lines.forEach((l) => { s += `<polyline points="${l.map((q) => q.join(',')).join(' ')}" fill="none" stroke="${P.lineColor}" stroke-width="${lw}" stroke-linejoin="round"/>`; });
   P.dash.forEach((l) => { s += `<polyline points="${l.map((q) => q.join(',')).join(' ')}" fill="none" stroke="${P.lineColor}" stroke-width="${lw}" stroke-dasharray="${300},${250}"/>`; });
+  (P.texts || []).forEach((x) => { s += `<text x="${x.at[0]}" y="${x.at[1]}" font-size="${Math.max(S * 11, 550)}" font-weight="800" text-anchor="middle" dominant-baseline="middle" fill="#ffffff" fill-opacity=".92">${esc(x.t)}</text>`; });
   return s + '</g>';
 }
 /* ---------- Dessin : 3D (au sol) ---------- */
@@ -4455,7 +4482,8 @@ function venue3D(ctx, p, P3) {
   if (P.image) groundImage(ctx, P.image.im.el, P.image.corners.map(pr), 14);
   ctx.strokeStyle = P.lineColor; ctx.lineWidth = P.thin ? 0.7 : 1.5; ctx.lineJoin = 'round';
   const poly = (l) => { ctx.beginPath(); l.map(pr).forEach((pt, i) => (i ? ctx.lineTo(pt[0], pt[1]) : ctx.moveTo(pt[0], pt[1]))); ctx.stroke(); };
-  P.lines.forEach(poly); ctx.setLineDash([5, 4]); P.dash.forEach(poly); ctx.setLineDash([]); ctx.restore();
+  P.lines.forEach(poly); ctx.setLineDash([5, 4]); P.dash.forEach(poly); ctx.setLineDash([]);
+  ctx.restore();
 }
 /* Image plaquée au sol en perspective : maillage de triangles en transformation affine */
 function groundImage(ctx, img, q, n) {
@@ -4550,6 +4578,7 @@ function venueCardHTML(p) {
   if (k === 'court') { const C = courtShapes(V.court, V.L, V.W, V); body = `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f">Terrain<select data-venue="court">${COURTS.map(([v, l]) => `<option value="${v}" ${V.court === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       ${V.court === 'custom' ? num3('L', 'Longueur (m)', 0.5, num(V.L) || 40) + num3('W', 'Largeur (m)', 0.5, num(V.W) || 20) : ''}
       ${V.court === 'pingpong' ? (() => { const G = pingGrid(V); return num3('pn', 'Nombre de tables', 1, G.n, 70) + num3('pcols', 'Tables par rangée', 1, G.cols, 70) + `<label class="f">Aire de jeu<select data-venue="parea">${[['14x7', '14 × 7 m (ITTF)'], ['12x6', '12 × 6 m'], ['10x5', '10 × 5 m (loisir)'], ['custom', 'Autre…']].map(([v, l]) => `<option value="${v}" ${(G.aL + 'x' + G.aW) === v || (v === 'custom' && !['14x7', '12x6', '10x5'].includes(G.aL + 'x' + G.aW)) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` + num3('pL', 'Longueur aire (m)', 0.5, G.aL, 70) + num3('pW', 'Largeur aire (m)', 0.5, G.aW, 70) + num3('pgap', 'Allées (toutes, m)', 0.5, G.gap, 70) + `<label class="row small" style="gap:6px;align-self:center"><input type="checkbox" data-venue="psep" ${V.psep !== false ? 'checked' : ''}>Séparations 75 cm (3D)</label>`
+        + `<div style="flex-basis:100%"></div><span class="tiny muted" style="align-self:center">Aires de jeu :</span>` + G.areas.map((_, i) => `<div class="row" style="gap:4px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:4px 6px"><span class="dot" style="background:${pingColor(V, i)}"></span><input data-venue="pname" data-i="${i}" value="${esc(pingName(V, i))}" style="width:110px"><select data-venue="pcolor" data-i="${i}">${PING_COLORS.map(([c, l]) => `<option value="${c}" ${pingColor(V, i) === c ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`).join('')
         + (G.cols > 1 || G.rows > 1 ? `<div style="flex-basis:100%"></div><span class="tiny muted" style="align-self:center">Espace libre une à une :</span>` + G.gx.map((v, i) => `<label class="f">Entre colonnes ${i + 1} et ${i + 2} (m)<input type="number" step="0.1" min="0" data-venue="pgx" data-i="${i}" value="${v}" style="width:70px"></label>`).join('') + G.gy.map((v, i) => `<label class="f">Entre rangées ${i + 1} et ${i + 2} (m)<input type="number" step="0.1" min="0" data-venue="pgy" data-i="${i}" value="${v}" style="width:70px"></label>`).join('') : ''); })() : ''}
       ${num3('runS', 'Zone libre côtés (m)', 0.5, courtRun(V).side)}${num3('runE', 'Zone libre fonds (m)', 0.5, courtRun(V).end)}</div>
       <div class="tiny muted" style="margin-top:6px">Terrain ${fmt(C.L, 2)} × ${fmt(C.W, 2)} m · <b>aire de jeu ${fmt(C.L + 2 * courtRun(V).end, 2)} × ${fmt(C.W + 2 * courtRun(V).side, 2)} m</b> (zone libre par défaut du sport, modifiable) — le boarding est posé à la limite de l'aire de jeu.</div>
@@ -4606,7 +4635,7 @@ const venueActions = {
 function venueChange(t) {
   if (!t.dataset.venue && t.dataset.venueLayer === undefined) return false; const p = curProject(); if (!p) return true; const V = venueCfg(p);
   if (t.dataset.venueLayer !== undefined) { const h = new Set(V.dxf.hidden || []); if (t.checked) h.delete(t.dataset.venueLayer); else h.add(t.dataset.venueLayer); V.dxf.hidden = [...h]; }
-  else { const k = t.dataset.venue; if (k === 'court') { V.court = t.value; V.runS = null; V.runE = null; } else if (k === 'psep') V.psep = t.checked; else if (k === 'parea') { if (t.value !== 'custom') { const [l, w] = t.value.split('x'); V.pL = +l; V.pW = +w; } } else if (k === 'pgx' || k === 'pgy') { V[k] = (V[k] || []).slice(); V[k][+t.dataset.i] = Math.max(0, num(t.value)); } else if (k === 'pgap') { V.pgap = Math.max(0, num(t.value)); V.pgx = []; V.pgy = []; } else if (['pn', 'pcols', 'pL', 'pW'].includes(k)) V[k] = Math.max(1, num(t.value)); else if (k === 'boardSides') V.boardSides = t.value; else if (k === 'runS' || k === 'runE') V[k] = Math.max(0, num(t.value)); else if (k === 'x' || k === 'y') V[k] = Math.round(num(t.value) * 1000); else if (k === 'units') { V.dxf.units = +t.value; const D = venueCache.dxf[V.dxf.fid]; if (D) D.factor = unitFactor(V.dxf.units); } else if (k === 'widthM') V.image.widthM = Math.max(0.5, num(t.value)); else V[k] = num(t.value); }
+  else { const k = t.dataset.venue; if (k === 'court') { V.court = t.value; V.runS = null; V.runE = null; } else if (k === 'psep') V.psep = t.checked; else if (k === 'parea') { if (t.value !== 'custom') { const [l, w] = t.value.split('x'); V.pL = +l; V.pW = +w; } } else if (k === 'pname' || k === 'pcolor') { const key = k === 'pname' ? 'pnames' : 'pcolors'; V[key] = (V[key] || []).slice(); V[key][+t.dataset.i] = t.value; } else if (k === 'pgx' || k === 'pgy') { V[k] = (V[k] || []).slice(); V[k][+t.dataset.i] = Math.max(0, num(t.value)); } else if (k === 'pgap') { V.pgap = Math.max(0, num(t.value)); V.pgx = []; V.pgy = []; } else if (['pn', 'pcols', 'pL', 'pW'].includes(k)) V[k] = Math.max(1, num(t.value)); else if (k === 'boardSides') V.boardSides = t.value; else if (k === 'runS' || k === 'runE') V[k] = Math.max(0, num(t.value)); else if (k === 'x' || k === 'y') V[k] = Math.round(num(t.value) * 1000); else if (k === 'units') { V.dxf.units = +t.value; const D = venueCache.dxf[V.dxf.fid]; if (D) D.factor = unitFactor(V.dxf.units); } else if (k === 'widthM') V.image.widthM = Math.max(0.5, num(t.value)); else V[k] = num(t.value); }
   Store.save(); const y = $main().scrollTop; render(); $main().scrollTop = y; return true;
 }
 
