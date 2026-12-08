@@ -516,7 +516,7 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.18.1';
+const APP_VERSION = '4.19.0';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -2816,18 +2816,18 @@ function decorPrims(p) {
   const LD = [0.35, 0.82, 0.45]; const LN = Math.hypot(...LD);
   const PW = typeof powerList === 'function' ? powerList(p).map((pt) => ({ id: 'pw' + pt.id, type: '_pw', name: '⚡ ' + (pt.name || ''), color: powerColor(p, pt.id), place: { x: num(pt.place.x), y: num(pt.place.y), z: 0, rot: 0 } })) : [];
   const VV = p.implant; const PING = VV && VV.kind === 'court' && VV.court === 'pingpong' ? [{ id: '_ping', type: '_ping', G: pingGrid(VV), sep: VV.psep !== false, place: { x: num(VV.x), y: num(VV.y), z: 0, rot: num(VV.rot) } }] : [];
-  decorList(p).concat(PW, PING).forEach((d) => {
+  decorList(p).concat(PW, PING).forEach((d) => { d = Object.assign({}, d, { key: d.type === '_pw' ? 'pw:' + String(d.id).slice(2) : d.type === '_ping' ? '' : 'dec:' + d.id });
     const T = DECOR_TYPES[d.type] || (d.type === '_pw' || d.type === '_ping' ? { def: {}, l: '' } : null); if (!T) return; const v = Object.assign({}, T.def, d); const pl = d.place || { x: 0, y: 0, z: 0, rot: 0 };
     const th = rad(pl.rot), c = Math.cos(th), sn = Math.sin(th); const W = ([lx, up, lz]) => [num(pl.x) + lx * c - lz * sn, num(pl.z) + up, num(pl.y) + lx * sn + lz * c];
     const face = (pts, col) => { const w = pts.map(W); const u = w[1].map((q, i) => q - w[0][i]), t = w[3].map((q, i) => q - w[0][i]); const n = [u[1] * t[2] - u[2] * t[1], u[2] * t[0] - u[0] * t[2], u[0] * t[1] - u[1] * t[0]]; const nl = Math.hypot(...n) || 1;
-      const lam = (n[0] * LD[0] + n[1] * LD[1] + n[2] * LD[2]) / nl / LN; F.push({ w, col: shade(col, lam > 0 ? lam * 0.35 - 0.05 : lam * 0.45 - 0.1) }); };
+      const lam = (n[0] * LD[0] + n[1] * LD[1] + n[2] * LD[2]) / nl / LN; F.push({ key: d.key, w, col: shade(col, lam > 0 ? lam * 0.35 - 0.05 : lam * 0.45 - 0.1) }); };
     const box = (x0, y0, z0, x1, y1, z1, col) => { // faces orientées vers l'extérieur
       const V = (i) => [i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0]; const ctr = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
       [[4, 5, 7, 6], [0, 2, 3, 1], [1, 3, 7, 5], [0, 4, 6, 2], [2, 6, 7, 3], [0, 1, 5, 4]].forEach((f) => {
         let q = f.map(V); const u = q[1].map((a, i) => a - q[0][i]), t = q[3].map((a, i) => a - q[0][i]); const n = [u[1] * t[2] - u[2] * t[1], u[2] * t[0] - u[0] * t[2], u[0] * t[1] - u[1] * t[0]];
         const fc = [0, 1, 2].map((i) => (q[0][i] + q[2][i]) / 2 - ctr[i]); if (n[0] * fc[0] + n[1] * fc[1] + n[2] * fc[2] < 0) q = q.reverse(); face(q, col); });
     };
-    const seg = (a, b, col, w) => S.push({ a: W(a), b: W(b), col, w });
+    const seg = (a, b, col, w) => S.push({ key: d.key, a: W(a), b: W(b), col, w });
     /* truss : 4 membrures + diagonales ; a et b = extrémités de l'axe, s = section */
     const truss = (a, b, s) => { const d = b.map((q, i) => q - a[i]); const L = Math.hypot(...d) || 1; const e = d.map((q) => q / L);
       const ref = Math.abs(e[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]; let u = [e[1] * ref[2] - e[2] * ref[1], e[2] * ref[0] - e[0] * ref[2], e[0] * ref[1] - e[1] * ref[0]]; const ul = Math.hypot(...u); u = u.map((q) => q / ul); const w2 = [e[1] * u[2] - e[2] * u[1], e[2] * u[0] - e[0] * u[2], e[0] * u[1] - e[1] * u[0]];
@@ -2904,8 +2904,8 @@ function decorBounds(p) { const R = decorPrims(p); const pts = []; R.F.forEach((
 /* rendu dans la vue 3D de l'appli : renvoie des éléments à trier avec les dalles */
 function decorItems3D(p, P, view) {
   const R = decorPrims(p); const out = [];
-  R.F.forEach((f) => { const pts = f.w.map(P); if (pts.some((q) => !isFinite(q[0]))) return; out.push({ pts, z: pts.reduce((a, q) => a + q[2], 0) / 4, col: f.col, dec: 'f' }); });
-  R.S.forEach((s) => { const a = P(s.a), b = P(s.b); out.push({ seg: [a, b], z: (a[2] + b[2]) / 2, col: s.col, w: s.w, dec: 's' }); });
+  R.F.forEach((f) => { const pts = f.w.map(P); if (pts.some((q) => !isFinite(q[0]))) return; out.push({ key: f.key, pts, z: pts.reduce((a, q) => a + q[2], 0) / 4, col: f.col, dec: 'f' }); });
+  R.S.forEach((s) => { const a = P(s.a), b = P(s.b); out.push({ key: s.key, seg: [a, b], z: (a[2] + b[2]) / 2, col: s.col, w: s.w, dec: 's' }); });
   if (!view || view.beams !== false) R.B.forEach((b) => { const pts = b.w.map(P); out.push({ pts, z: 1e9, col: b.col, dec: 'b' }); });
   if (view && view.labels !== false && view.decorLabels) R.lab.forEach((l) => out.push({ lab: P(l.at), txt: l.txt }));
   return out;
@@ -3265,7 +3265,7 @@ function drawScene(canvas, p, view, size) {
   canvas.width = cw * dpr; canvas.height = chh * dpr; const ctx = canvas.getContext('2d'); ctx.scale(dpr, dpr);
   const bg = ctx.createRadialGradient(cw / 2, chh * 0.35, 10, cw / 2, chh / 2, Math.max(cw, chh) * 0.8);
   bg.addColorStop(0, '#13262f'); bg.addColorStop(1, '#05080a'); ctx.fillStyle = bg; ctx.fillRect(0, 0, cw, chh);
-  const B = sceneBounds(p); const T = [(B.mnX + B.mxX) / 2, B.mxY * 0.45, (B.mnZ + B.mxZ) / 2];
+  const B = (view.frozenB && !size) ? view.frozenB : sceneBounds(p); const T = [(B.mnX + B.mxX) / 2, B.mxY * 0.45, (B.mnZ + B.mxZ) / 2];
   const ext = Math.max(B.w, B.d, B.mxY, 3000);
   const dist = ext * 1.55 + 4000; const f = Math.min(cw, chh * 1.6) * 1.25 * view.zoom;
   const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
@@ -3291,7 +3291,7 @@ function drawScene(canvas, p, view, size) {
     for (let r = 0; r < o.rows; r++) for (let c = 0; c < o.cols; c++) {
       const pts = (loc.cells ? loc.cells[r][c].map(W) : [grid[r][c], grid[r][c + 1], grid[r + 1][c + 1], grid[r + 1][c]]).map(P);
       const col = view.mode === 'ecran' ? ((c + r) % 2 ? solid : shade(solid, -0.18)) : (o.colStart + c + r) % 2 === 0 ? pm.c1 : pm.c2;
-      quads.push({ pts, z: pts.reduce((a, q) => a + q[2], 0) / 4, col });
+      quads.push({ key: o.key, pts, z: pts.reduce((a, q) => a + q[2], 0) / 4, col });
     }
     const z0 = num((o.holder.place || {}).z);
     if (z0 > 50) { [grid[o.rows][0], grid[o.rows][o.cols]].forEach((q) => { const a = P(q), b = P([q[0], 0, q[2]]); quads.push({ line: [a, b], z: (a[2] + b[2]) / 2 }); }); }
@@ -3300,6 +3300,7 @@ function drawScene(canvas, p, view, size) {
   const decLab = []; decorItems3D(p, P, view).forEach((it) => { if (it.lab) decLab.push(it); else quads.push(it); });
   if (view.labels !== false) { const VP = typeof venuePrims === 'function' ? venuePrims(p) : null; ((VP && VP.texts) || []).forEach((x) => { const q = P([x.at[0], 400, x.at[1]]); if (isFinite(q[0])) decLab.push({ lab: q, txt: x.t }); }); }
   quads.sort((a, b) => a.z - b.z);
+  if (!size) { view._P = P; view._B = B; view._pick = quads.filter((q) => q.key && (q.pts || q.seg)).map((q) => ({ key: q.key, pts: q.pts, seg: q.seg, z: q.z })).reverse(); }
   quads.forEach((q) => { if (q.dec && drawDecorItem(ctx, q)) return;
     if (q.line) { ctx.strokeStyle = 'rgba(139,162,174,.45)'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(q.line[0][0], q.line[0][1]); ctx.lineTo(q.line[1][0], q.line[1][1]); ctx.stroke(); ctx.setLineDash([]); return; }
     const [a, b, , e] = q.pts; const front = (b[0] - a[0]) * (e[1] - a[1]) - (b[1] - a[1]) * (e[0] - a[0]) > 0;
@@ -3324,7 +3325,7 @@ function drawScene(canvas, p, view, size) {
   decLab.forEach((l) => { ctx.font = '11px Segoe UI, Arial'; const w = ctx.measureText(l.txt).width + 12; ctx.fillStyle = 'rgba(6,12,15,.7)'; ctx.fillRect(l.lab[0] - w / 2, l.lab[1] - 20, w, 17); ctx.fillStyle = '#c9d3d8'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(l.txt, l.lab[0], l.lab[1] - 11.5); });
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = 'rgba(139,162,174,.7)'; ctx.font = '11px Segoe UI, Arial';
-  if (!size) ctx.fillText('Glisser : tourner · Molette : zoom · Double-clic : vue de face · Quadrillage 1 m · silhouette 1,80 m', 12, chh - 12);
+  if (!size) ctx.fillText('Glisser un élément : le déplacer (Ctrl : en hauteur, Alt : sans aimant) · Maj + molette sur un élément : le tourner · Glisser ailleurs : tourner la vue · Molette : zoom · Double-clic : vue de face · Quadrillage 1 m · silhouette 1,80 m', 12, chh - 12);
 }
 function shade(hex, k) {
   const n = parseInt(hex.slice(1), 16); const f = (v) => Math.max(0, Math.min(255, Math.round(v + (k < 0 ? v * k : (255 - v) * k))));
@@ -3412,8 +3413,25 @@ function setupScene(p) {
   const redraw = () => drawScene(c, p, ui.sceneView); redraw();
   venueEnsureLoaded(p).then((ch) => { if (ch && document.getElementById('scene3d') === c) render(); });
   let drag = null;
-  c.onmousedown = (e) => { drag = { x: e.clientX, y: e.clientY, yaw: ui.sceneView.yaw, pitch: ui.sceneView.pitch }; };
-  c.onwheel = (e) => { e.preventDefault(); ui.sceneView.zoom = Math.max(0.3, Math.min(5, ui.sceneView.zoom * (e.deltaY < 0 ? 1.1 : 0.9))); redraw(); };
+  let od = null; const V3 = ui.sceneView;
+  const mpos = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const pick3 = (m) => { const inPoly = (pts) => { let ins = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const a = pts[i], b = pts[j]; if ((a[1] > m[1]) !== (b[1] > m[1]) && m[0] < ((b[0] - a[0]) * (m[1] - a[1])) / (b[1] - a[1]) + a[0]) ins = !ins; } return ins; };
+    const dSeg = (a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1]; const t = Math.max(0, Math.min(1, ((m[0] - a[0]) * vx + (m[1] - a[1]) * vy) / (vx * vx + vy * vy || 1))); return Math.hypot(a[0] + vx * t - m[0], a[1] + vy * t - m[1]); };
+    for (const q of V3._pick || []) { if (q.pts ? inPoly(q.pts) : dSeg(q.seg[0], q.seg[1]) < 6) return q.key; } return null; };
+  c.onmousedown = (e) => {
+    const m = mpos(e); const key = e.button === 0 && !e.shiftKey ? pick3(m) : null; const o = key ? sceneFind(p, key) : null;
+    if (o && o.holder.place) { e.preventDefault(); const pl = o.holder.place; V3.frozenB = V3._B; ui.sceneSel = key; od = { key, h: o.holder, x0: num(pl.x), y0: num(pl.y), z0: num(pl.z), m0: m, vert: e.ctrlKey || e.metaKey }; c.style.cursor = 'grabbing'; return; }
+    drag = { x: e.clientX, y: e.clientY, yaw: V3.yaw, pitch: V3.pitch }; };
+  c.addEventListener('mousemove', (e) => { if (od || drag) return; c.style.cursor = pick3(mpos(e)) ? 'grab' : 'default'; });
+  const moveObj = (e) => {
+    const P = V3._P; if (!P) return; const m = mpos(e); const pl = od.h.place; const base = [od.x0, od.z0, od.y0]; const s0 = P(base); const tx = s0[0] + m[0] - od.m0[0], ty = s0[1] + m[1] - od.m0[1];
+    if (od.vert) { const a = P(base), b = P([base[0], base[1] + 100, base[2]]); const k = (b[1] - a[1]) / 100 || -0.01; pl.z = Math.max(0, Math.round((od.z0 + (ty - s0[1]) / k) / 10) * 10); }
+    else { let x = od.x0, z = od.y0; for (let it = 0; it < 6; it++) { const q = P([x, od.z0, z]), qx = P([x + 50, od.z0, z]), qz = P([x, od.z0, z + 50]); const j11 = (qx[0] - q[0]) / 50, j12 = (qz[0] - q[0]) / 50, j21 = (qx[1] - q[1]) / 50, j22 = (qz[1] - q[1]) / 50; const det = j11 * j22 - j12 * j21; if (Math.abs(det) < 1e-9) break; const rx = tx - q[0], ry = ty - q[1]; x += (j22 * rx - j12 * ry) / det; z += (-j21 * rx + j11 * ry) / det; }
+      pl.x = Math.round(x / 100) * 100; pl.y = Math.round(z / 100) * 100; if (!e.altKey) sceneSnap(p, od.key, od.h); }
+    redraw(); const w2 = document.getElementById('scenePlan'); if (w2) w2.innerHTML = scenePlanSVG(p); syncPlaceInputs(od.key, od.h); };
+  c.onwheel = (e) => { e.preventDefault();
+    if (e.shiftKey) { const key = pick3(mpos(e)) || ui.sceneSel; const o = key ? sceneFind(p, key) : null; if (o && o.holder.place) { let r = num(o.holder.place.rot) + ((e.deltaY || e.deltaX) < 0 ? 5 : -5); if (r > 180) r -= 360; if (r < -180) r += 360; o.holder.place.rot = r; ui.sceneSel = key; V3.frozenB = V3.frozenB || V3._B; redraw(); syncPlaceInputs(key, o.holder); const w2 = document.getElementById('scenePlan'); if (w2) w2.innerHTML = scenePlanSVG(p); clearTimeout(ui.sceneSaveT); ui.sceneSaveT = setTimeout(() => { V3.frozenB = null; Store.save(); }, 600); } return; }
+    ui.sceneView.zoom = Math.max(0.3, Math.min(5, ui.sceneView.zoom * (e.deltaY < 0 ? 1.1 : 0.9))); redraw(); };
   c.ondblclick = () => { Object.assign(ui.sceneView, { yaw: 0, pitch: 0.12, zoom: 1 }); redraw(); };
   // Plan : glisser-déposer
   const wrap = document.getElementById('scenePlan'); let pd = null;
@@ -3433,10 +3451,11 @@ function setupScene(p) {
     refresh({ x, y, w, h }); syncPlaceInputs(o.key, s); clearTimeout(ui.sceneSaveT); ui.sceneSaveT = setTimeout(() => Store.save(), 400);
   };
   window.onmousemove = (e) => {
+    if (od) { moveObj(e); return; }
     if (drag) { ui.sceneView.yaw = drag.yaw + (e.clientX - drag.x) / 200; ui.sceneView.pitch = Math.max(-0.2, Math.min(1.5, drag.pitch + (e.clientY - drag.y) / 200)); redraw(); }
     if (pd) { const q = toSvg(wrap.querySelector('svg'), e); pd.s.place.x = Math.round((q.x - pd.ox) / 100) * 100; pd.s.place.y = Math.round((q.y - pd.oy) / 100) * 100; if (!e.altKey) sceneSnap(p, pd.key, pd.s); refresh(pd.vb); syncPlaceInputs(pd.key, pd.s); }
   };
-  window.onmouseup = () => { drag = null; if (pd) { pd = null; Store.save(); const y = $main().scrollTop; render(); $main().scrollTop = y; } };
+  window.onmouseup = () => { if (od) { od = null; V3.frozenB = null; c.style.cursor = ''; Store.save(); const y = $main().scrollTop; render(); $main().scrollTop = y; return; } drag = null; if (pd) { pd = null; Store.save(); const y = $main().scrollTop; render(); $main().scrollTop = y; } };
 }
 /* aimant : quand on déplace un écran / une zone, ses extrémités se collent à celles des voisins (à moins de 40 cm) — Alt pour désactiver */
 function objEnds(o) { const L = objLocal(o); const pr = L.profile || [[-L.width / 2, 0], [L.width / 2, 0]]; const W = objW(o); return [pr[0], pr[pr.length - 1]].map(([x, z]) => { const q = W([x, 0, z]); return [q[0], q[2]]; }); }
