@@ -516,7 +516,7 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.17.2';
+const APP_VERSION = '4.18.0';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -3062,6 +3062,97 @@ function powerRoadmap(p) {
 }
 
 ;
+/* js/octo.js */
+/* =====================================================================
+   CONTOUR DE BOARDING (v4.18) — octogone (ou rectangle) autour d'une aire de jeu, côtés ouverts / fermés.
+   Les longueurs sont en nombre de panneaux : chaque côté s'arrête pile sur un angle, les jonctions tombent juste.
+   Appliquer = 1 zone par côté fermé (nombre de panneaux du côté), placée et orientée vers l'intérieur.
+   ===================================================================== */
+const OCTO_SIDES = [['N', 'Long côté écrans'], ['NE', 'Pan coupé'], ['E', 'Petit côté droit'], ['SE', 'Pan coupé'], ['S', 'Long côté public'], ['SW', 'Pan coupé'], ['W', 'Petit côté gauche'], ['NW', 'Pan coupé']];
+const OCTO = { cfg: null };
+function octoTargets(p) {
+  const V = p.implant; const out = [{ id: 'all', l: 'Tout le terrain', c: [0, 0], L: 0, W: 0 }];
+  if (V && V.kind === 'court') { const C = courtShapes(V.court, V.L, V.W, V); out[0].L = C.L; out[0].W = C.W;
+    if (V.court === 'pingpong') pingGrid(V).areas.forEach(([cx, cy, aL, aW], i) => out.push({ id: 'a' + i, l: pingName(V, i) + ` (${fmt(aL, 1)} × ${fmt(aW, 1)} m)`, c: [cx, cy], L: aL, W: aW })); }
+  return out;
+}
+function octoPanelW(s) { return num((getProduct(s.productId) || {}).widthMm) || 500; }
+function octoDefaults(p, s, tg) {
+  const w = octoPanelW(s) / 1000; const L = tg.L || 14, W = tg.W || 7; const d = Math.max(1, Math.round(1.5 / w)); const dd = (d * w) / Math.SQRT2;
+  return { sid: s.id, tg: tg.id, a: Math.max(1, Math.round((L - 2 * dd) / w)), b: Math.max(1, Math.round((W - 2 * dd) / w)), d, n: {}, join: {}, shape: 'octo' };
+}
+const OCTO_COLORS = ['#4fd1ff', '#ffd23f', '#ff5d6c', '#7be07b', '#b57bff', '#ff8a3d', '#ff5d9e', '#c6e85b'];
+/* sommets (m) et côtés dans le sens horaire vu de dessus ; chaque côté : longueur du bord (en panneaux) et panneaux posés dessus */
+function octoGeom(cfg, w) {
+  const rect = cfg.shape === 'rect'; const a = num(cfg.a) * w, b = num(cfg.b) * w, d = rect ? 0 : num(cfg.d) * w, e = d / Math.SQRT2; const hx = a / 2 + e, hy = b / 2 + e;
+  const P = [[-a / 2, -hy], [a / 2, -hy], [hx, -b / 2], [hx, b / 2], [a / 2, hy], [-a / 2, hy], [-hx, b / 2], [-hx, -b / 2]];
+  const edge = { N: num(cfg.a), NE: rect ? 0 : num(cfg.d), E: num(cfg.b), SE: rect ? 0 : num(cfg.d), S: num(cfg.a), SW: rect ? 0 : num(cfg.d), W: num(cfg.b), NW: rect ? 0 : num(cfg.d) };
+  const all = OCTO_SIDES.map(([k], i) => ({ k, A: P[i], B: P[(i + 1) % 8], edge: edge[k] })).filter((x) => x.edge > 0);
+  all.forEach((x, i) => { x.prev = all[(i - 1 + all.length) % all.length].k; x.next = all[(i + 1) % all.length].k;
+    x.n = cfg.n[x.k] != null ? Math.max(0, Math.round(num(cfg.n[x.k]))) : x.edge; const Le = x.edge * w, Ls = x.n * w;
+    const js = cfg.join[x.k] !== false, je = cfg.join[x.next] !== false; // jonction au début / à la fin du côté
+    x.off = js && !je ? 0 : !js && je ? Le - Ls : (Le - Ls) / 2; x.gapS = x.off; x.gapE = Le - Ls - x.off; x.over = Ls > Le + 1e-6; x.both = js && je && x.n > 0 && Ls < Le - 1e-6;
+    const ux = (x.B[0] - x.A[0]) / (Le || 1), uy = (x.B[1] - x.A[1]) / (Le || 1); x.S = [x.A[0] + ux * x.off, x.A[1] + uy * x.off]; x.E = [x.S[0] + ux * Ls, x.S[1] + uy * Ls]; });
+  return { hx, hy, sides: all };
+}
+function octoPreviewSVG(p, cfg) {
+  const s = p.screens.find((x) => x.id === cfg.sid); const w = octoPanelW(s) / 1000; const G = octoGeom(cfg, w); const tg = octoTargets(p).find((t) => t.id === cfg.tg) || octoTargets(p)[0];
+  const m = Math.max(G.hx, G.hy, tg.L / 2, tg.W / 2) + 1.4; const k = 290 / m; const X = (x) => 320 + x * k, Y = (y) => 175 + y * k;
+  let o = `<svg viewBox="0 0 640 360" style="width:100%;background:#0d1418;border-radius:10px">`;
+  if (tg.L) o += `<rect x="${X(-tg.L / 2)}" y="${Y(-tg.W / 2)}" width="${tg.L * k}" height="${tg.W * k}" fill="#b0342b" fill-opacity=".45" stroke="#fff" stroke-opacity=".4"/><rect x="${X(-1.37)}" y="${Y(-0.76)}" width="${2.74 * k}" height="${1.525 * k}" fill="#1d3f7a"/>`;
+  let ci = 0;
+  G.sides.forEach((x) => { o += `<line x1="${X(x.A[0])}" y1="${Y(x.A[1])}" x2="${X(x.B[0])}" y2="${Y(x.B[1])}" stroke="#53646e" stroke-width="2" stroke-dasharray="4,4"/>`;
+    if (x.n) { const c = OCTO_COLORS[ci++ % OCTO_COLORS.length]; o += `<line x1="${X(x.S[0])}" y1="${Y(x.S[1])}" x2="${X(x.E[0])}" y2="${Y(x.E[1])}" stroke="${x.over || x.both ? '#ff5d6c' : c}" stroke-width="8"/>`; }
+    const mx = (x.A[0] + x.B[0]) / 2, my = (x.A[1] + x.B[1]) / 2; const len = Math.hypot(mx, my) || 1; o += `<text x="${X(mx + (mx / len) * 0.9)}" y="${Y(my + (my / len) * 0.9) + 4}" font-size="12" fill="${x.n ? '#e9f0f3' : '#ffb547'}" text-anchor="middle" font-weight="700">${x.k} ${x.n ? x.n + ' p.' : 'ouvert'}</text>`; });
+  G.sides.forEach((x) => { const j = cfg.join[x.k] !== false; o += `<g data-act="octoJoin" data-k="${x.k}" style="cursor:pointer"><circle cx="${X(x.A[0])}" cy="${Y(x.A[1])}" r="11" fill="${j ? '#3ccf8e' : '#0d1418'}" stroke="${j ? '#3ccf8e' : '#ffb547'}" stroke-width="3"/><text x="${X(x.A[0])}" y="${Y(x.A[1]) + 4}" font-size="11" text-anchor="middle" fill="${j ? '#06131a' : '#ffb547'}" font-weight="800" pointer-events="none">${j ? '⊕' : '↔'}</text></g>`; });
+  o += `<text x="320" y="350" font-size="11" fill="#8ba2ae" text-anchor="middle">▼ PUBLIC ▼ · rond vert = collé · rond orange = espacé (cliquez pour changer)</text></svg>`; return o;
+}
+function octoModalHTML(p) {
+  const c = OCTO.cfg; const boards = p.screens.filter((x) => isBoard(x) && !x.deco); const s = boards.find((x) => x.id === c.sid) || boards[0]; const w = octoPanelW(s); const G = octoGeom(c, w / 1000);
+  const used = G.sides.filter((x) => x.n > 0); const tot = used.reduce((a, x) => a + x.n, 0); const cur = s.zones.reduce((a, z) => a + num(z.count), 0); const T = octoTargets(p);
+  const ni = (k, l, v, dis) => `<label class="f">${l}<input type="number" min="0" step="1" data-octo="${k}" value="${v}" ${dis ? 'disabled' : ''} style="width:80px"></label>`;
+  const warn = G.sides.filter((x) => x.over || x.both);
+  return `<h2>🔷 Contour de boarding</h2>
+    <div class="small muted" style="margin-bottom:10px">Longueurs en <b>panneaux</b> (${fmt(w)} mm). À chaque angle, choisissez <b>collé</b> (les deux côtés se touchent pile) ou <b>espacé</b> : il suffit d'enlever des panneaux sur un côté, l'espace se crée du côté « espacé ».</div>
+    <div class="grid g2" style="gap:14px;align-items:start"><div>${octoPreviewSVG(p, c)}${warn.length ? `<div class="alert bad" style="margin-top:8px">${warn.map((x) => x.over ? `${x.k} : ${x.n} panneaux pour un bord de ${x.edge}` : `${x.k} : collé aux deux bouts mais il manque ${x.edge - x.n} panneau(x) → mettez un des deux angles en « espacé »`).join('<br>')}</div>` : ''}</div><div>
+      <div class="row" style="gap:10px;flex-wrap:wrap"><label class="f">Boarding<select data-octo="sid">${boards.map((b) => `<option value="${b.id}" ${b.id === s.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
+        <label class="f">Autour de<select data-octo="tg">${T.map((t) => `<option value="${t.id}" ${t.id === c.tg ? 'selected' : ''}>${esc(t.l)}</option>`).join('')}</select></label>
+        <label class="f">Forme<select data-octo="shape"><option value="octo" ${c.shape !== 'rect' ? 'selected' : ''}>Octogone</option><option value="rect" ${c.shape === 'rect' ? 'selected' : ''}>Rectangle</option></select></label></div>
+      <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:8px">${ni('a', 'Bord long (pan.)', c.a)}${ni('b', 'Bord court (pan.)', c.b)}${ni('d', 'Pan coupé (pan.)', c.d, c.shape === 'rect')}</div>
+      <div class="tiny muted" style="margin:4px 0 8px">Contour extérieur : ${fmt(G.hx * 2, 2)} × ${fmt(G.hy * 2, 2)} m</div>
+      <table class="small"><tr><th>Côté</th><th>Panneaux posés</th><th>Début</th><th>Fin</th></tr>${G.sides.map((x) => `<tr><td><b>${x.k}</b> <span class="muted">${OCTO_SIDES.find((q) => q[0] === x.k)[1]}</span></td>
+        <td><input type="number" min="0" max="${x.edge}" step="1" data-octo-n="${x.k}" value="${x.n}" style="width:58px"> / ${x.edge}</td>
+        <td>${x.n ? (x.gapS > 0.001 ? `<span style="color:var(--warn)">espace ${fmt(x.gapS, 2)} m</span>` : '<span style="color:var(--ok)">collé</span>') : '—'}</td><td>${x.n ? (x.gapE > 0.001 ? `<span style="color:var(--warn)">espace ${fmt(x.gapE, 2)} m</span>` : '<span style="color:var(--ok)">collé</span>') : '—'}</td></tr>`).join('')}</table>
+      <div class="alert ${tot === cur ? 'ok' : ''}" style="margin-top:10px">${used.length} zone(s), <b>${tot} panneaux</b>. « ${esc(s.name)} » en a ${cur} aujourd'hui${tot !== cur ? ` → passera à <b>${tot}</b>` : ''}.</div>
+    </div></div>
+    <div class="modal-actions"><button data-act="closeModal">Annuler</button><button class="primary" data-act="octoApply" ${warn.some((x) => x.over) ? 'disabled' : ''}>Appliquer le contour</button></div>`;
+}
+const octoActions = {
+  octoOpen() { const p = curProject(); const boards = p.screens.filter((x) => isBoard(x) && !x.deco); if (!boards.length) return toast('Ajoutez d\'abord un boarding au projet', 'warn');
+    const T = octoTargets(p); const tg = T[1] || T[0]; OCTO.cfg = Object.assign(octoDefaults(p, boards[0], tg), (p.octo || {})[boards[0].id] || {}); OCTO.cfg.n = OCTO.cfg.n || {}; OCTO.cfg.join = OCTO.cfg.join || {}; document.getElementById('modal').classList.add('wide'); openModal(octoModalHTML(p)); },
+  octoJoin(el) { const k = el.dataset.k; OCTO.cfg.join[k] = OCTO.cfg.join[k] === false; openModal(octoModalHTML(curProject())); },
+  octoApply() {
+    const p = curProject(); const c = OCTO.cfg; const s = p.screens.find((x) => x.id === c.sid); if (!s) return; const w = octoPanelW(s); const G = octoGeom(c, w / 1000); const used = G.sides.filter((x) => x.n > 0);
+    if (!used.length) return toast('Aucun panneau posé', 'warn'); const tot = used.reduce((a, x) => a + x.n, 0); const cur = s.zones.reduce((a, z) => a + num(z.count), 0);
+    if (!confirm(`Le boarding « ${s.name} » sera réparti en ${used.length} zone(s), 1 par côté (${tot} panneaux${tot !== cur ? `, au lieu de ${cur}` : ''}). Continuer ?`)) return;
+    const V = p.implant && p.implant.kind ? p.implant : { x: 0, y: 0, rot: 0 }; const T = venueT(V); const rot0 = num(V.rot); const tg = octoTargets(p).find((t) => t.id === c.tg) || { c: [0, 0] };
+    const rows = s.zones.length ? zRows(s, s.zones[0]) : 1; const old = s.zones;
+    s.zones = used.map((x, i) => { const prev = old[i] || {}; const cx = tg.c[0] + (x.S[0] + x.E[0]) / 2, cy = tg.c[1] + (x.S[1] + x.E[1]) / 2; const [px, py] = T([cx * 1000, cy * 1000]);
+      const ang = (Math.atan2(x.B[1] - x.A[1], x.B[0] - x.A[0]) * 180) / Math.PI; return { id: prev.id || uid('zon'), name: `${x.k} · ${OCTO_SIDES.find((q) => q[0] === x.k)[1]}`, count: x.n, rows: prev.rows || rows, place: { x: Math.round(px), y: Math.round(py), z: 0, rot: Math.round((((ang + rot0 + 540) % 360) - 180) * 100) / 100 } }; });
+    boardReset(s); p.octo = p.octo || {}; p.octo[s.id] = deepClone(c); Store.save(); document.getElementById('modal').classList.remove('wide'); closeModal(); render(); toast(`Contour appliqué ✔ ${used.length} zone(s), ${tot} panneaux`);
+  }
+};
+function octoChange(t) {
+  if (!OCTO.cfg || !document.querySelector('[data-act="octoApply"]')) return false; const p = curProject(); const c = OCTO.cfg;
+  if (t.dataset.octoN) { c.n[t.dataset.octoN] = Math.max(0, Math.round(num(t.value))); openModal(octoModalHTML(p)); return true; }
+  if (t.dataset.octo) { const k = t.dataset.octo;
+    if (k === 'sid' || k === 'tg') { const s = p.screens.find((x) => x.id === (k === 'sid' ? t.value : c.sid)); const tg = octoTargets(p).find((x) => x.id === (k === 'tg' ? t.value : c.tg)); const keep = { join: c.join, shape: c.shape }; OCTO.cfg = Object.assign(octoDefaults(p, s, tg), keep); }
+    else if (k === 'shape') c.shape = t.value; else { c[k] = Math.max(0, Math.round(num(t.value))); const map = { a: ['N', 'S'], b: ['E', 'W'], d: ['NE', 'SE', 'SW', 'NW'] }[k] || []; map.forEach((q) => delete c.n[q]); }
+    openModal(octoModalHTML(p)); return true; }
+  return false;
+}
+
+;
 /* js/scene.js */
 /* =====================================================================
    SCÈNE — vue 3D de tous les écrans d'un projet + implantation (vue de dessus)
@@ -3278,7 +3369,7 @@ function vScene() {
   const inp = (o, k, step, val) => `<input type="number" step="${step}" data-pl="${k}" data-id="${o.key}" value="${val}" style="width:78px">`;
   return `<div class="crumbs"><a data-nav-go="projects">Projets</a> › <a data-act="openProject" data-id="${p.id}">${esc(p.name)}</a> › Vue 3D de la scène</div>
   <div class="page-head"><div><h1>🎬 Vue 3D de la scène</h1><div class="sub">${p.screens.length} écran(s) · ${fmt(tot.n)} dalles · ${fmt(tot.m2, 2)} m² · emprise ${fmt(B.w / 1000, 2)} × ${fmt(B.d / 1000, 2)} m · hauteur max ${fmt(B.mxY / 1000, 2)} m</div></div>
-    <div class="row">${p.screens.some((x) => isBoard(x) && !x.deco) ? '<button data-act="sceneAround">⬚ Boarding autour du terrain</button>' : ''}<button data-act="sceneAlign">↔ Aligner côte à côte</button><button data-act="sceneExport3D">⇩ PNG 3D</button><button data-act="sceneExportPlan">⇩ PNG implantation</button><button class="primary" data-act="exportProjectPDF">⇩ Dossier PDF</button></div></div>
+    <div class="row">${p.screens.some((x) => isBoard(x) && !x.deco) ? '<button data-act="sceneAround">⬚ Boarding autour du terrain</button><button data-act="octoOpen">🔷 Contour (octogone)…</button>' : ''}<button data-act="sceneAlign">↔ Aligner côte à côte</button><button data-act="sceneExport3D">⇩ PNG 3D</button><button data-act="sceneExportPlan">⇩ PNG implantation</button><button class="primary" data-act="exportProjectPDF">⇩ Dossier PDF</button></div></div>
   ${p.screens.length ? `<div class="card" style="margin-bottom:16px;padding:12px">
     <div class="toolbar" style="margin-bottom:8px"><div class="seg">${[['face', 'Face', 0, 0.12], ['3q', '3/4', -0.55, 0.3], ['dessus', 'Dessus', 0, 1.35], ['gauche', 'Côté', -1.45, 0.15]].map(([k, l, y, pi]) => `<button data-act="sceneCam" data-y="${y}" data-p="${pi}">${l}</button>`).join('')}</div>
       <div class="seg"><button class="${v.mode !== 'ecran' ? 'on' : ''}" data-act="sceneMode" data-v="damier">Damier pixel map</button><button class="${v.mode === 'ecran' ? 'on' : ''}" data-act="sceneMode" data-v="ecran">Une couleur par écran</button></div>
@@ -3289,7 +3380,7 @@ function vScene() {
   ${powerCardHTML(p)}
   <div class="editor" style="grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)">
     <div class="card"><h3>Implantation — glissez les écrans</h3><div id="scenePlan" class="scene-plan">${scenePlanSVG(p)}</div>
-      <div class="tiny muted" style="margin-top:6px">Glisser : déplacer (pas de 10 cm) · Molette sur un écran : rotation ±5° · le public est en bas.</div></div>
+      <div class="tiny muted" style="margin-top:6px">Glisser : déplacer (pas de 10 cm) — les extrémités se collent aux écrans voisins (Alt : sans aimant) · Molette sur un écran : rotation ±5° · le public est en bas.</div></div>
     <div class="card flat"><table><tr><th>Écran</th><th>X (m)</th><th>Profondeur (m)</th><th>Hauteur du bas (m)</th><th>Rotation (°)</th></tr>
       ${objs.map((o) => { const loc = objLocal(o); const pl = o.holder.place; return `<tr class="${ui.sceneSel === o.key ? 'sel-row' : ''}"><td><span class="dot" style="background:${o.color}"></span><a data-act="openScreen" data-id="${o.s.id}">${esc(o.name)}</a><div class="tiny muted">${o.z ? `${esc(o.s.name)} · ${o.cols} pan. · ${fmt(loc.width / 1000, 2)} m` : `${fmt(loc.width / 1000, 2)} × ${fmt(loc.height / 1000, 2)} m`}</div></td>
         <td>${inp(o, 'x', 0.1, fmt3(pl.x))}</td><td>${inp(o, 'y', 0.1, fmt3(pl.y))}</td><td>${inp(o, 'z', 0.1, fmt3(pl.z))}</td><td>${inp(o, 'rot', 5, num(pl.rot))}</td></tr>`; }).join('')}</table>
@@ -3330,9 +3421,16 @@ function setupScene(p) {
   };
   window.onmousemove = (e) => {
     if (drag) { ui.sceneView.yaw = drag.yaw + (e.clientX - drag.x) / 200; ui.sceneView.pitch = Math.max(-0.2, Math.min(1.5, drag.pitch + (e.clientY - drag.y) / 200)); redraw(); }
-    if (pd) { const q = toSvg(wrap.querySelector('svg'), e); pd.s.place.x = Math.round((q.x - pd.ox) / 100) * 100; pd.s.place.y = Math.round((q.y - pd.oy) / 100) * 100; refresh(pd.vb); syncPlaceInputs(pd.key, pd.s); }
+    if (pd) { const q = toSvg(wrap.querySelector('svg'), e); pd.s.place.x = Math.round((q.x - pd.ox) / 100) * 100; pd.s.place.y = Math.round((q.y - pd.oy) / 100) * 100; if (!e.altKey) sceneSnap(p, pd.key, pd.s); refresh(pd.vb); syncPlaceInputs(pd.key, pd.s); }
   };
   window.onmouseup = () => { drag = null; if (pd) { pd = null; Store.save(); const y = $main().scrollTop; render(); $main().scrollTop = y; } };
+}
+/* aimant : quand on déplace un écran / une zone, ses extrémités se collent à celles des voisins (à moins de 40 cm) — Alt pour désactiver */
+function objEnds(o) { const L = objLocal(o); const pr = L.profile || [[-L.width / 2, 0], [L.width / 2, 0]]; const W = objW(o); return [pr[0], pr[pr.length - 1]].map(([x, z]) => { const q = W([x, 0, z]); return [q[0], q[2]]; }); }
+function sceneSnap(p, key, holder) {
+  const objs = sceneObjects(p); const me = objs.find((o) => o.key === key); if (!me) return; const mine = objEnds(me); let best = null;
+  objs.forEach((o) => { if (o.key === key || !o.holder.place) return; objEnds(o).forEach((q) => mine.forEach((m) => { const d = Math.hypot(q[0] - m[0], q[1] - m[1]); if (d < 400 && (!best || d < best.d)) best = { d, dx: q[0] - m[0], dy: q[1] - m[1] }; })); });
+  if (best) { holder.place.x = Math.round(num(holder.place.x) + best.dx); holder.place.y = Math.round(num(holder.place.y) + best.dy); }
 }
 function sceneFind(p, key) { if (String(key).startsWith('pw:')) { const pt = powerList(p).find((x) => 'pw:' + x.id === key); return pt ? { key, holder: pt } : null; } if (String(key).startsWith('dec:')) { const d = decorList(p).find((x) => 'dec:' + x.id === key); if (!d) return null; d.place = d.place || { x: 0, y: 0, z: 0, rot: 0 }; return { key, holder: d }; } return sceneObjects(p).find((x) => x.key === key); }
 function syncPlaceInputs(key, s) {
@@ -3612,7 +3710,7 @@ function boardConfigHTML(s) {
       <div class="stat"><span>Poids</span><b>${fmt(g.weight, 1)} kg</b></div>
       <div class="stat"><span>Conso max / moy.</span><b>${fmt(g.pMax / 1000, 2)} / ${fmt(g.pAvg / 1000, 2)} kW</b></div>
       ${isDeco(s) ? '' : `<div class="stat"><span>Inclinaison</span><b>${num(s.tilt)}°</b></div>`}
-      <hr class="sep"><div class="row"><button data-act="openScene">🎬 Voir dans la scène 3D</button>${isDeco(s) ? '' : `<button data-act="boardAround" title="Place les zones sur les 4 côtés d'un terrain">⬚ Autour du terrain</button>`}</div>
+      <hr class="sep"><div class="row"><button data-act="openScene">🎬 Voir dans la scène 3D</button>${isDeco(s) ? '' : `<button data-act="boardAround" title="Place les zones sur les 4 côtés d'un terrain">⬚ Autour du terrain</button><button data-act="octoOpen" title="Octogone ou rectangle autour d'une aire, côtés ouverts/fermés">🔷 Contour (octogone)…</button>`}</div>
     </div></div></div>`;
 }
 function boardZonesTable(s) {
@@ -21981,7 +22079,7 @@ function exportPDF(p, screens) {
 
 /* =====================================================================
    ÉVÉNEMENTS GLOBAUX
-   ===================================================================== */Object.assign(actions, clientActions, devisActions, factureActions, photoActions, spaceActions, materielActions, dashActions, pushActions, { projNewClient() { readProjectModal(); ui.projDraft = ui.edit; clientActions.clientNew({ dataset: { back: 'project' } }); } }, teamActions, replyActions, sceneActions, decorActions, powerActions, rentmanActions, boardActions, boardMapActions, visualsActions, decoActions, linkActions, archActions, venueActions, prodFileActions, customActions, espaceActions, journalRecoverActions, updateActions, { async moveDataLocal() { try { const r = await window.desktop.moveData(Store.serialize()); Store.path = r.path; Store.onedrive = false; document.getElementById('dataPath').textContent = r.path; closeModal(); await Store.saveNow(); render(); toast('Données déplacées sur ce PC ✔ ' + r.dir); } catch (e) { toast('Déplacement impossible : ' + e.message, 'bad'); } } }, roadmapActions, calActions, pagesActions, accountActions, syncActions);
+   ===================================================================== */Object.assign(actions, clientActions, devisActions, factureActions, photoActions, spaceActions, materielActions, dashActions, pushActions, { projNewClient() { readProjectModal(); ui.projDraft = ui.edit; clientActions.clientNew({ dataset: { back: 'project' } }); } }, teamActions, replyActions, sceneActions, octoActions, decorActions, powerActions, rentmanActions, boardActions, boardMapActions, visualsActions, decoActions, linkActions, archActions, venueActions, prodFileActions, customActions, espaceActions, journalRecoverActions, updateActions, { async moveDataLocal() { try { const r = await window.desktop.moveData(Store.serialize()); Store.path = r.path; Store.onedrive = false; document.getElementById('dataPath').textContent = r.path; closeModal(); await Store.saveNow(); render(); toast('Données déplacées sur ce PC ✔ ' + r.dir); } catch (e) { toast('Déplacement impossible : ' + e.message, 'bad'); } } }, roadmapActions, calActions, pagesActions, accountActions, syncActions);
 
 function bindEvents() {
   document.addEventListener('click', (e) => {
@@ -22011,6 +22109,7 @@ function bindEvents() {
     if (dashChange(t)) return;
     if (teamChange(t)) return;
     if (rentmanChange(t)) return;
+    if (octoChange(t)) return;
     if (sceneChange(t)) return;
     if (decoChange(t)) return;
     if (archChange(t)) return;
