@@ -516,7 +516,7 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.19.0';
+const APP_VERSION = '4.19.2';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -2792,6 +2792,8 @@ const DECOR_TYPES = {
   stage: { g: 'struct', l: 'Scène / praticables', ic: '▭', def: { L: 8000, D: 6000, H: 1000 }, f: ['L', 'D', 'H'] },
   lyre: { g: 'light', l: 'Lyre (au sol ou accrochée)', ic: '🔦', def: { n: 1, aim: 20, color: '#ffffff', L: 1000 }, f: ['n', 'L', 'aim', 'color'] },
   par: { g: 'light', l: 'PAR LED / uplight au sol', ic: '💡', def: { n: 4, L: 2000, color: '#ff5d9e' }, f: ['n', 'L', 'color'] },
+  sparks: { g: 'light', l: 'Étincelles (machines à étincelles froides)', ic: '✨', def: { n: 4, L: 6000, H: 3000, color: '#ffc94d' }, f: ['n', 'L', 'H', 'color'] },
+  laser: { g: 'light', l: 'Laser', ic: '🟢', def: { n: 9, fan: 60, aim: 8, color: '#39ff6a' }, f: ['n', 'fan', 'aim', 'color'] },
   follow: { g: 'light', l: 'Poursuite sur pied', ic: '🎯', def: { aim: 5, color: '#fff6d8' }, f: ['aim', 'color'] },
   linearray: { g: 'sound', l: 'Line array suspendu', ic: '🔊', def: { n: 8, z: 7500, aim: 4 }, f: ['n', 'aim'] },
   speaker: { g: 'sound', l: 'Enceinte sur pied', ic: '📢', def: { H: 1800 }, f: ['H'] },
@@ -2806,7 +2808,7 @@ const DECOR_TYPES = {
   tribune: { g: 'other', l: 'Tribune / gradins', ic: '🏟️', def: { L: 10000, n: 6, color: '#2f6fb3' }, f: ['L', 'n', 'color'] },
   tunnel: { g: 'other', l: 'Tunnel d\'entrée', ic: '🚇', def: { L: 6000, D: 3000, H: 2600, color: '#d23b3b', shape: 'arche' }, f: ['shape', 'L', 'D', 'H', 'color'] }
 };
-const DECOR_F = { L: ['Longueur (m)', 1000, 0.5], D: ['Profondeur (m)', 1000, 0.5], H: ['Hauteur (m)', 1000, 0.1], sec: ['Section truss', 1, 0], n: ['Nombre', 1, 1], m: ['Têtes line array', 1, 1], inch: ['Taille (pouces)', 1, 5], shape: ['Forme', 0, 0], aim: ['Inclinaison (°)', 1, 5], color: ['Couleur faisceau', 0, 0] };
+const DECOR_F = { L: ['Longueur (m)', 1000, 0.5], D: ['Profondeur (m)', 1000, 0.5], H: ['Hauteur (m)', 1000, 0.1], sec: ['Section truss', 1, 0], n: ['Nombre', 1, 1], m: ['Têtes line array', 1, 1], inch: ['Taille (pouces)', 1, 5], shape: ['Forme', 0, 0], fan: ['Ouverture (°)', 1, 5], aim: ['Inclinaison (°)', 1, 5], color: ['Couleur faisceau', 0, 0] };
 const decorList = (p) => (p.decor = p.decor || []);
 const ALU = '#c3c9cf', BLACK = '#24292d';
 
@@ -2859,6 +2861,15 @@ function decorPrims(p) {
     else if (d.type === 'stage') { const L = num(v.L), D = num(v.D), H = num(v.H); box(-L / 2, 0, -D / 2, L / 2, H - 40, D / 2, '#15181a'); box(-L / 2, H - 40, -D / 2, L / 2, H, D / 2, '#3a3f44'); }
     else if (d.type === 'lyre') { const k = Math.max(1, n), L = num(v.L) || 1000; for (let i = 0; i < k; i++) { const x = k > 1 ? -L / 2 + (L * i) / (k - 1) : 0; box(x - 220, 0, -160, x + 220, 160, 160, BLACK); lamp(x, 420, 0, num(pl.z) > 800, aim, col, num(pl.z) > 800 ? 0 : 9000, 7); } }
     else if (d.type === 'par') { const k = Math.max(1, n), L = num(v.L) || 2000; for (let i = 0; i < k; i++) { const x = k > 1 ? -L / 2 + (L * i) / (k - 1) : 0; lamp(x, 180, 0, false, 8, col, 3500, 18); } }
+    else if (d.type === 'sparks') { const k = Math.max(1, Math.round(n)), L = num(v.L) || 6000, H = num(v.H) || 3000, c0 = v.color || '#ffc94d'; let rs = 7;
+      const rnd = () => { rs = (rs * 9301 + 49297) % 233280; return rs / 233280; };
+      for (let i = 0; i < k; i++) { const x = k > 1 ? -L / 2 + (L * i) / (k - 1) : 0; box(x - 210, 0, -170, x + 210, 260, 170, '#1a1d20'); box(x - 60, 260, -60, x + 60, 300, 60, '#3a3f44');
+        const o = [x, 300, 0], r = Math.max(250, H * 0.16); const ring = [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([m, q]) => [x + m * r, H, q * r]); for (let j = 0; j < 4; j++) B.push({ w: [o, ring[j], ring[(j + 1) % 4], o].map(W), col: c0 });
+        for (let j = 0; j < 26; j++) { const t = 0.25 + rnd() * 0.85, a = rnd() * Math.PI * 2, rr = r * t * (0.5 + rnd() * 0.7); const px = x + Math.cos(a) * rr, pz = Math.sin(a) * rr, py = 300 + (H - 300) * t; seg([px, py, pz], [px + Math.cos(a) * 40, py - 90, pz + Math.sin(a) * 40], j % 3 ? c0 : '#fff3c4', 18); } } }
+    else if (d.type === 'laser') { const k = Math.max(1, Math.min(40, Math.round(n))), fan = Math.max(0, Math.min(170, num(v.fan))), el = rad(num(v.aim)), c0 = v.color || '#39ff6a', Ln = 16000;
+      box(-200, 0, -230, 200, 220, 230, '#1a1d20'); box(-90, 60, 231, 90, 160, 238, '#2c3338'); const o = [0, 110, 240]; if (num(pl.z) > 300) { seg([0, 0, 0], [0, -num(pl.z), 0], '#8b98a3', 40); [[-450, -300], [450, -300], [0, 520]].forEach(([x, z]) => seg([x, -num(pl.z), z], [0, -num(pl.z) + 900, 0], '#8b98a3', 25)); }
+      const tips = []; for (let i = 0; i < k; i++) { const a = rad(k > 1 ? -fan / 2 + (fan * i) / (k - 1) : 0); const dir = [Math.sin(a) * Math.cos(el), Math.sin(el), Math.cos(a) * Math.cos(el)]; tips.push(o.map((q, j) => q + dir[j] * Ln)); }
+      tips.forEach((t) => seg(o, t, c0, 22)); for (let i = 0; i + 1 < tips.length; i++) B.push({ w: [o, tips[i], tips[i + 1], o].map(W), col: c0 }); }
     else if (d.type === 'follow') { seg([0, 0, 0], [0, 1500, 0], '#8b98a3', 30); seg([-500, 0, -350], [0, 1500, 0], '#8b98a3', 25); seg([500, 0, -350], [0, 1500, 0], '#8b98a3', 25); seg([0, 0, 500], [0, 1500, 0], '#8b98a3', 25); box(-180, 1500, -600, 180, 1850, 400, '#2e3439');
       const a = rad(aim); const dir = [0, -Math.sin(a), -Math.cos(a)]; const o = [0, 1670, -620], L = Math.max(5000, Math.min(1670 / Math.max(0.02, Math.sin(a)), 40000)), tip = o.map((q, i) => q + dir[i] * L), r = L * Math.tan(rad(2.5)); const ring = [[r, 0, 0], [0, r, 0], [-r, 0, 0], [0, -r, 0]].map((q) => tip.map((t, i) => t + q[i])); for (let i = 0; i < 4; i++) B.push({ w: [o, ring[i], ring[(i + 1) % 4], o].map(W), col }); }
     else if (d.type === 'linearray') { const k = Math.max(1, n); let y = 0, z = 0, ang = 0; seg([-500, 0, 0], [-500, 1500, 0], '#8b98a3', 12); seg([500, 0, 0], [500, 1500, 0], '#8b98a3', 12);
@@ -2895,7 +2906,7 @@ function decorPrims(p) {
       box(-L / 2 + 220, 900, -D / 2 + 170, -70, 906, D / 2 - 270, '#2d6f86'); }
     else if (d.type === 'barrier') { const L = num(v.L); const k = Math.max(1, Math.round(L / 1000)); for (let i = 0; i <= k; i++) { const x = -L / 2 + (L * i) / k; seg([x, 0, 0], [x, 1200, 0], ALU, 35); seg([x, 0, 0], [x, 0, -900], ALU, 30); }
       seg([-L / 2, 1200, 0], [L / 2, 1200, 0], ALU, 45); seg([-L / 2, 300, 0], [L / 2, 300, 0], ALU, 30); for (let i = 0; i < k; i++) { const x0 = -L / 2 + (L * i) / k; box(x0 + 20, 320, -4, x0 + L / k - 20, 1180, 4, '#6d777f'); } }
-    const top = { umpire: 1100, tv: (num(v.H) || 1500) + (num(v.inch) || 65) * 12.5 + 200, camera: (num(v.H) || 1600) + 500, ptz: (num(v.H) || 2200) + 400, tribune: Math.max(1, n) * 420 + 1300, tunnel: num(v.H) + 300, truss: sec + 300, goal: num(v.H) + 300, gs: num(v.H) + 300, tower: num(v.H) + 200, stage: num(v.H) + 200, linearray: 400, speaker: num(v.H) + 600, sub: Math.max(1, n) * 700 + 200, _pw: 800, stack: Math.max(0, n) * 700 + Math.max(1, num(v.m)) * 360 + 400, foh: 1100, barrier: 1500, lyre: 800, par: 600, follow: 2100 }[d.type] || 500;
+    const top = { laser: 600, umpire: 1100, sparks: (num(v.H) || 3000) + 300, tv: (num(v.H) || 1500) + (num(v.inch) || 65) * 12.5 + 200, camera: (num(v.H) || 1600) + 500, ptz: (num(v.H) || 2200) + 400, tribune: Math.max(1, n) * 420 + 1300, tunnel: num(v.H) + 300, truss: sec + 300, goal: num(v.H) + 300, gs: num(v.H) + 300, tower: num(v.H) + 200, stage: num(v.H) + 200, linearray: 400, speaker: num(v.H) + 600, sub: Math.max(1, n) * 700 + 200, _pw: 800, stack: Math.max(0, n) * 700 + Math.max(1, num(v.m)) * 360 + 400, foh: 1100, barrier: 1500, lyre: 800, par: 600, follow: 2100 }[d.type] || 500;
     if (d.type !== '_ping') lab.push({ at: W([0, top, 0]), txt: d.name || T.l, d });
   });
   return { F, S, B, lab };
@@ -2922,7 +2933,7 @@ function decorPlanSVG(p, S, T) {
   decorList(p).forEach((d) => {
     const Ty = DECOR_TYPES[d.type]; if (!Ty) return; const v = Object.assign({}, Ty.def, d); const pl = d.place || {}; const th = rad(pl.rot), c = Math.cos(th), sn = Math.sin(th);
     const W = (lx, lz) => [num(pl.x) + lx * c - lz * sn, num(pl.y) + lx * sn + lz * c];
-    const fp = { umpire: [1240, 1300], tv: [(num(v.inch) || 65) * 22.2, 700], camera: [1100, 1100], ptz: [900, 800], tribune: [num(v.L), Math.max(1, num(v.n)) * 850], tunnel: [num(v.D), num(v.L)], truss: [num(v.L), num(v.sec)], goal: [num(v.L) + 800, 800], gs: [num(v.L) + 1000, num(v.D) + 1000], tower: [900, 900], stage: [num(v.L), num(v.D)], lyre: [Math.max(500, (Math.max(1, num(v.n)) > 1 ? num(v.L) : 0) + 500), 400], par: [Math.max(400, (Math.max(1, num(v.n)) > 1 ? num(v.L) : 0) + 400), 400], follow: [1100, 1100], linearray: [1200, 600], stack: [1300, 900], speaker: [1000, 900], sub: [1300, 900], foh: [num(v.L), num(v.D)], barrier: [num(v.L), 900] }[d.type] || [1000, 1000];
+    const fp = { laser: [500, 600], umpire: [1240, 1300], sparks: [Math.max(500, (Math.max(1, num(v.n)) > 1 ? num(v.L) : 0) + 500), 450], tv: [(num(v.inch) || 65) * 22.2, 700], camera: [1100, 1100], ptz: [900, 800], tribune: [num(v.L), Math.max(1, num(v.n)) * 850], tunnel: [num(v.D), num(v.L)], truss: [num(v.L), num(v.sec)], goal: [num(v.L) + 800, 800], gs: [num(v.L) + 1000, num(v.D) + 1000], tower: [900, 900], stage: [num(v.L), num(v.D)], lyre: [Math.max(500, (Math.max(1, num(v.n)) > 1 ? num(v.L) : 0) + 500), 400], par: [Math.max(400, (Math.max(1, num(v.n)) > 1 ? num(v.L) : 0) + 400), 400], follow: [1100, 1100], linearray: [1200, 600], stack: [1300, 900], speaker: [1000, 900], sub: [1300, 900], foh: [num(v.L), num(v.D)], barrier: [num(v.L), 900] }[d.type] || [1000, 1000];
     const [w, h] = fp; const poly = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(([a, b]) => W(a, b).join(',')).join(' ');
     const sel = ui.sceneSel === 'dec:' + d.id; const hang = ['truss', 'linearray'].includes(d.type) || (d.type === 'lyre' && num(pl.z) > 800);
     s += `<g class="pl-scr" data-scr="dec:${d.id}" style="cursor:move"><polygon points="${poly}" fill="${T.mut}" fill-opacity="${sel ? 0.35 : 0.14}" stroke="${T.mut}" stroke-width="${S * (sel ? 2.4 : 1.2)}" ${hang ? `stroke-dasharray="${S * 6},${S * 4}"` : ''}/>`;
@@ -2943,11 +2954,14 @@ function decorCardHTML(p) {
           if (k === 'm') return `<label class="tiny muted">Têtes line array ${inp(d, 'm', 1, num(v.m), 52)}</label>`;
           if (k === 'shape') return `<label class="tiny muted">Forme <select data-dec="shape" data-id="${d.id}"><option value="arche" ${v.shape !== 'rect' ? 'selected' : ''}>Arrondi</option><option value="rect" ${v.shape === 'rect' ? 'selected' : ''}>Rectangle</option></select></label>`;
           if (k === 'inch') return `<label class="tiny muted">Taille <select data-dec="inch" data-id="${d.id}">${[43, 50, 55, 65, 75, 86, 98].map((x) => `<option ${num(v.inch) === x ? 'selected' : ''}>${x}</option>`).join('')}</select> pouces</label>`;
-          if (k === 'n') return `<label class="tiny muted">${d.type === 'tribune' ? 'Rangs' : d.type === 'linearray' ? 'Boîtes' : d.type === 'sub' || d.type === 'stack' ? 'Subs' : ['truss', 'goal', 'gs'].includes(d.type) ? 'Lyres' : 'Nombre'} ${inp(d, 'n', 1, num(v.n), 52)}</label>`;
+          if (k === 'n') return `<label class="tiny muted">${d.type === 'tribune' ? 'Rangs' : d.type === 'laser' ? 'Rayons' : d.type === 'linearray' ? 'Boîtes' : d.type === 'sub' || d.type === 'stack' ? 'Subs' : ['truss', 'goal', 'gs'].includes(d.type) ? 'Lyres' : 'Nombre'} ${inp(d, 'n', 1, num(v.n), 52)}</label>`;
+          if (k === 'fan') return `<label class="tiny muted">Ouverture (°) ${inp(d, 'fan', 5, num(v.fan), 52)}</label>`;
+          if (k === 'aim' && d.type === 'laser') return `<label class="tiny muted">Inclinaison vers le haut (°) ${inp(d, 'aim', 1, num(v.aim), 52)}</label>`;
           if (k === 'aim') return `<label class="tiny muted">${d.type === 'linearray' || d.type === 'stack' ? 'Angle entre boîtes (°)' : 'Inclinaison (°)'} ${inp(d, 'aim', d.type === 'linearray' ? 1 : 5, num(v.aim), 52)}</label>`;
+          if (k === 'H' && d.type === 'sparks') return `<label class="tiny muted">Hauteur du jet (m) ${inp(d, 'H', 0.5, fmt3(v.H), 58)}</label>`;
           if (k === 'H' && ['tv', 'camera', 'ptz'].includes(d.type)) return `<label class="tiny muted">${d.type === 'tv' ? 'Hauteur centre écran' : 'Hauteur objectif'} (m) ${inp(d, 'H', 0.1, fmt3(v.H), 58)}</label>`;
           if (k === 'D' && d.type === 'tunnel') return `<label class="tiny muted">Largeur (m) ${inp(d, 'D', 0.1, fmt3(v.D), 58)}</label>`;
-          if (k === 'L' && ['lyre', 'par'].includes(d.type)) return `<label class="tiny muted">Écart total (m) ${inp(d, 'L', 0.5, fmt3(v.L), 58)}</label>`;
+          if (k === 'L' && ['lyre', 'par', 'sparks'].includes(d.type)) return `<label class="tiny muted">Écart total (m) ${inp(d, 'L', 0.5, fmt3(v.L), 58)}</label>`;
           return `<label class="tiny muted">${lab} ${inp(d, k, step, fmt3(v[k]), 58)}</label>`; }).join(' ');
         return `<tr class="${ui.sceneSel === 'dec:' + d.id ? 'sel-row' : ''}"><td>${T.ic || ''} <input data-dec="name" data-id="${d.id}" value="${esc(d.name || T.l || '')}" style="width:170px"></td>
           <td>${inp(d, 'px', 0.1, fmt3(pl.x))}</td><td>${inp(d, 'py', 0.1, fmt3(pl.y))}</td><td>${inp(d, 'pz', 0.1, fmt3(pl.z))}</td><td>${inp(d, 'rot', 5, num(pl.rot), 56)}</td>
@@ -2959,7 +2973,7 @@ function decorDefaultPlace(p, type) {
   const base = { x: Math.round(cx / 100) * 100, y: 0, z: 0, rot: 0 };
   const T = { truss: { y: -600, z: Math.max(4000, Math.ceil((top + 800) / 500) * 500) }, goal: { y: -800 }, gs: { y: 0 }, tower: { x: Math.round(right + 1200) }, stage: { y: 3300 },
     linearray: { x: Math.round(right + 1800), y: 600, z: Math.max(6000, top + 2000) }, speaker: { x: Math.round(right + 1500), y: 1500 }, stack: { x: Math.round(right + 1800), y: 1200 }, sub: { x: Math.round(left - 1500), y: 1500 }, foh: { y: Math.max(front, 0) + 15000 },
-    barrier: { y: Math.max(front, 0) + 8000 }, tv: { x: Math.round(right + 1200), y: 800 }, camera: { x: Math.round(cx / 100) * 100 - 2500, y: Math.max(front, 0) + 9000 }, ptz: { x: Math.round(left - 1500), y: 2500 }, tribune: { y: Math.max(front, 0) + 12000 }, umpire: { y: Math.max(front, 0) + 6000, rot: 180 }, tunnel: { x: Math.round(left - 3500), y: 3000 }, lyre: { y: 1500 }, par: { y: -400 }, follow: { x: Math.round(cx / 100) * 100 + 4500, y: Math.max(front, 0) + 15000, rot: 0 } }[type] || {};
+    barrier: { y: Math.max(front, 0) + 8000 }, tv: { x: Math.round(right + 1200), y: 800 }, camera: { x: Math.round(cx / 100) * 100 - 2500, y: Math.max(front, 0) + 9000 }, ptz: { x: Math.round(left - 1500), y: 2500 }, tribune: { y: Math.max(front, 0) + 12000 }, umpire: { y: Math.max(front, 0) + 6000, rot: 180 }, sparks: { y: Math.max(front, 0) + 1500 }, laser: { y: Math.max(front, 0) + 800, z: 2500 }, tunnel: { x: Math.round(left - 3500), y: 3000 }, lyre: { y: 1500 }, par: { y: -400 }, follow: { x: Math.round(cx / 100) * 100 + 4500, y: Math.max(front, 0) + 15000, rot: 0 } }[type] || {};
   return Object.assign(base, T);
 }
 const decorActions = {
@@ -2973,7 +2987,7 @@ function decorChange(t) {
   if (t.dataset.sceneDeclab !== undefined) { ui.sceneView.decorLabels = t.checked; render(); return true; }
   if (t.dataset.dec) {
     const d = decorList(p).find((x) => x.id === t.dataset.id); if (!d) return true; const k = t.dataset.dec; d.place = d.place || { x: 0, y: 0, z: 0, rot: 0 };
-    if (k === 'name' || k === 'color' || k === 'shape') d[k] = t.value; else if (k === 'sec' || k === 'n' || k === 'm' || k === 'aim' || k === 'inch') d[k] = Math.max(0, num(t.value));
+    if (k === 'name' || k === 'color' || k === 'shape') d[k] = t.value; else if (k === 'sec' || k === 'n' || k === 'm' || k === 'aim' || k === 'inch' || k === 'fan') d[k] = Math.max(0, num(t.value));
     else if (['px', 'py', 'pz'].includes(k)) d.place[k.slice(1)] = Math.round(num(t.value) * 1000); else if (k === 'rot') d.place.rot = Math.max(-180, Math.min(180, num(t.value))); else d[k] = Math.max(100, Math.round(num(t.value) * 1000));
     if (k === 'pz') d.place.z = Math.max(0, d.place.z); ui.sceneSel = 'dec:' + d.id; Store.save(); const y = $main().scrollTop; render(); $main().scrollTop = y; return true;
   }
@@ -2999,7 +3013,7 @@ const POWER_TYPES = {
 };
 const POWER_COLORS = ['#ffcc33', '#ff8a3d', '#4fd1ff', '#9b7bff', '#3ccf8e', '#ff5d9e', '#c6e85b', '#ffffff'];
 const DECOR_WATTS = { truss: (v) => num(v.n) * 450, goal: (v) => num(v.n) * 450, gs: (v) => num(v.n) * 450, lyre: (v) => Math.max(1, num(v.n)) * 450, par: (v) => Math.max(1, num(v.n)) * 150, follow: () => 1200,
-  linearray: (v) => Math.max(1, num(v.n)) * 800, stack: (v) => num(v.n) * 1500 + Math.max(1, num(v.m)) * 800, speaker: () => 1000, sub: (v) => Math.max(1, num(v.n)) * 1500, foh: () => 1500, tv: (v) => ((num(v.inch) || 65) >= 75 ? 400 : 250), camera: () => 60, ptz: () => 40 };
+  linearray: (v) => Math.max(1, num(v.n)) * 800, stack: (v) => num(v.n) * 1500 + Math.max(1, num(v.m)) * 800, speaker: () => 1000, sub: (v) => Math.max(1, num(v.n)) * 1500, foh: () => 1500, laser: () => 300, sparks: (v) => Math.max(1, num(v.n)) * 750, tv: (v) => ((num(v.inch) || 65) >= 75 ? 400 : 250), camera: () => 60, ptz: () => 40 };
 const powerList = (p) => (p.power = p.power || []);
 const powerMap = (p) => (p.powerMap = p.powerMap || {});
 const powerKw = (pt) => (pt.kw != null && pt.kw !== '' ? num(pt.kw) : (POWER_TYPES[pt.type] || POWER_TYPES.autre).kw);
