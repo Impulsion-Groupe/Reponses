@@ -516,7 +516,7 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.19.2';
+const APP_VERSION = '4.19.3';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -2937,7 +2937,7 @@ function decorPlanSVG(p, S, T) {
     const [w, h] = fp; const poly = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(([a, b]) => W(a, b).join(',')).join(' ');
     const sel = ui.sceneSel === 'dec:' + d.id; const hang = ['truss', 'linearray'].includes(d.type) || (d.type === 'lyre' && num(pl.z) > 800);
     s += `<g class="pl-scr" data-scr="dec:${d.id}" style="cursor:move"><polygon points="${poly}" fill="${T.mut}" fill-opacity="${sel ? 0.35 : 0.14}" stroke="${T.mut}" stroke-width="${S * (sel ? 2.4 : 1.2)}" ${hang ? `stroke-dasharray="${S * 6},${S * 4}"` : ''}/>`;
-    const m = W(0, 0); s += `<text x="${m[0]}" y="${m[1] + S * 4}" font-size="${S * 10}" text-anchor="middle" fill="${T.txt}" pointer-events="none">${Ty.ic} ${esc(d.name || Ty.l)}</text></g>`;
+    const m = W(0, 0); s += `<text x="${m[0]}" y="${m[1] + S * 4}" font-size="${S * 10}" text-anchor="middle" fill="${T.txt}" pointer-events="none">${sceneLocked(p, d) ? '🔒 ' : ''}${Ty.ic} ${esc(d.name || Ty.l)}</text></g>`;
   });
   return s;
 }
@@ -2965,7 +2965,7 @@ function decorCardHTML(p) {
           return `<label class="tiny muted">${lab} ${inp(d, k, step, fmt3(v[k]), 58)}</label>`; }).join(' ');
         return `<tr class="${ui.sceneSel === 'dec:' + d.id ? 'sel-row' : ''}"><td>${T.ic || ''} <input data-dec="name" data-id="${d.id}" value="${esc(d.name || T.l || '')}" style="width:170px"></td>
           <td>${inp(d, 'px', 0.1, fmt3(pl.x))}</td><td>${inp(d, 'py', 0.1, fmt3(pl.y))}</td><td>${inp(d, 'pz', 0.1, fmt3(pl.z))}</td><td>${inp(d, 'rot', 5, num(pl.rot), 56)}</td>
-          <td style="white-space:normal;min-width:260px">${fld}</td><td style="white-space:nowrap"><button class="sm ghost" data-act="decDup" data-id="${d.id}" title="Dupliquer">⧉</button><button class="sm ghost danger" data-act="decDel" data-id="${d.id}" title="Supprimer">🗑</button></td></tr>`; }).join('')}</table></div>`
+          <td style="white-space:normal;min-width:260px">${fld}</td><td style="white-space:nowrap">${lockBtn('dec:' + d.id, d)}<button class="sm ghost" data-act="decDup" data-id="${d.id}" title="Dupliquer">⧉</button><button class="sm ghost danger" data-act="decDel" data-id="${d.id}" title="Supprimer">🗑</button></td></tr>`; }).join('')}</table></div>`
       : '<div class="small muted" style="margin-top:8px">Ajoutez par exemple un portique truss avec des lyres au-dessus de l’écran, un line array de chaque côté et la régie face à la scène.</div>'}</div>`;
 }
 function decorDefaultPlace(p, type) {
@@ -2977,6 +2977,8 @@ function decorDefaultPlace(p, type) {
   return Object.assign(base, T);
 }
 const decorActions = {
+  sceneLockAll() { const p = curProject(); p.sceneLock = !p.sceneLock; Store.save(); const y = $main().scrollTop; render(); $main().scrollTop = y; toast(p.sceneLock ? '🔒 Scène verrouillée : plus rien ne bouge à la souris' : '🔓 Déplacement à la souris réactivé'); },
+  plLock(el) { const p = curProject(); const o = sceneFind(p, el.dataset.k); if (!o) return; o.holder.place = o.holder.place || { x: 0, y: 0, z: 0, rot: 0 }; o.holder.place.lock = !o.holder.place.lock; Store.save(); const y = $main().scrollTop; render(); $main().scrollTop = y; },
   decDup(el) { const p = curProject(); const d = decorList(p).find((x) => x.id === el.dataset.id); if (!d) return; const n = deepClone(d); n.id = uid('dec'); n.place = Object.assign({}, d.place); n.place.x = num(n.place.x) * -1 || num(n.place.x) + 2000; decorList(p).push(n); ui.sceneSel = 'dec:' + n.id; Store.save(); const y = $main().scrollTop; render(); $main().scrollTop = y; },
   decDel(el) { const p = curProject(); p.decor = decorList(p).filter((x) => x.id !== el.dataset.id); Store.save(); const y = $main().scrollTop; render(); $main().scrollTop = y; }
 };
@@ -3034,7 +3036,7 @@ function powerPlanSVG(p, S, T) {
   powerLoads(p).forEach((l) => { const pt = P.find((x) => x.id === M[l.key]); if (!pt) return; const c = powerColor(p, pt.id); s += `<line x1="${l.at[0]}" y1="${l.at[1]}" x2="${num(pt.place.x)}" y2="${num(pt.place.y)}" stroke="${c}" stroke-width="${S * 1.6}" stroke-dasharray="${S * 6},${S * 4}" stroke-opacity=".85" pointer-events="none"/>`; });
   P.forEach((pt) => { const c = powerColor(p, pt.id); const x = num(pt.place.x), y = num(pt.place.y), r = S * 11; const kw = powerKw(pt), u = (use[pt.id] || 0) / 1000; const over = u > kw * 0.8; const sel = ui.sceneSel === 'pw:' + pt.id;
     s += `<g class="pl-scr" data-scr="pw:${pt.id}" style="cursor:move"><rect x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" rx="${S * 3}" fill="${c}" stroke="${sel ? T.txt : '#000'}" stroke-width="${S * (sel ? 2.5 : 1)}"/><text x="${x}" y="${y + S * 5}" font-size="${S * 13}" text-anchor="middle" pointer-events="none">⚡</text>
-      <text x="${x}" y="${y + r + S * 12}" font-size="${S * 10}" font-weight="700" text-anchor="middle" fill="${T.txt}" pointer-events="none">${esc(pt.name || (POWER_TYPES[pt.type] || {}).l || '')}</text>
+      <text x="${x}" y="${y + r + S * 12}" font-size="${S * 10}" font-weight="700" text-anchor="middle" fill="${T.txt}" pointer-events="none">${sceneLocked(p, pt) ? '🔒 ' : ''}${esc(pt.name || (POWER_TYPES[pt.type] || {}).l || '')}</text>
       <text x="${x}" y="${y + r + S * 23}" font-size="${S * 9}" text-anchor="middle" fill="${over ? '#ff5d6c' : T.mut}" pointer-events="none">${fmt(u, 1)} / ${fmt(kw, 1)} kW</text></g>`; });
   return s;
 }
@@ -3050,7 +3052,7 @@ function powerCardHTML(p) {
           <td>${inp(pt, 'px', 0.1, fmt3(pt.place.x))}</td><td>${inp(pt, 'py', 0.1, fmt3(pt.place.y))}</td>
           <td class="small" style="min-width:180px">${items.map((l) => `<div>${l.ic} ${esc(l.name)} <span class="muted">· ${esc(l.who)} · ${fmt(l.w / 1000, 2)} kW</span></div>`).join('') || '<span class="muted">—</span>'}</td>
           <td style="min-width:120px"><div class="bar"><i class="${pc > 100 ? 'bad' : pc > 80 ? 'warn' : ''}" style="width:${Math.min(100, pc)}%"></i></div><div class="tiny ${pc > 80 ? '' : 'muted'}" style="${pc > 100 ? 'color:var(--bad)' : pc > 80 ? 'color:var(--warn)' : ''}">${fmt(u, 1)} / ${fmt(kw, 1)} kW · ${Math.round(pc)} %${pc > 80 ? ' ⚠' : ''}</div></td>
-          <td><button class="sm ghost danger" data-act="pwDel" data-id="${pt.id}" title="Supprimer">🗑</button></td></tr>`; }).join('')}</table></div>` : '<div class="small muted" style="margin-top:8px">Ajoutez les arrivées électriques de la salle (P17, PC 16A, groupe…), placez-les sur le plan, puis indiquez qui se branche où.</div>'}
+          <td style="white-space:nowrap">${lockBtn('pw:' + pt.id, pt)}<button class="sm ghost danger" data-act="pwDel" data-id="${pt.id}" title="Supprimer">🗑</button></td></tr>`; }).join('')}</table></div>` : '<div class="small muted" style="margin-top:8px">Ajoutez les arrivées électriques de la salle (P17, PC 16A, groupe…), placez-les sur le plan, puis indiquez qui se branche où.</div>'}
     ${L.length ? `<h4 style="margin:14px 0 6px">Qui se branche où ${un.length && P.length ? `<span class="tag warn">${un.length} sans branchement</span>` : ''}</h4><div style="overflow:auto"><table><tr><th>Élément</th><th>Métier</th><th class="num">Puissance</th><th>Branché sur</th></tr>
       ${L.map((l) => `<tr><td>${l.ic} ${esc(l.name)}</td><td class="small">${esc(l.who)}</td><td class="num">${l.dec ? `<input type="number" step="100" data-pw-w="${l.dec.id}" value="${Math.round(l.w)}" style="width:76px"> W` : `${fmt(l.w / 1000, 2)} kW <span class="tiny muted">max</span>`}</td>
         <td><select data-pw-map="${l.key}"><option value="">— non branché —</option>${P.map((pt) => `<option value="${pt.id}" ${M[l.key] === pt.id ? 'selected' : ''}>⚡ ${esc(pt.name || (POWER_TYPES[pt.type] || {}).l)}</option>`).join('')}</select></td></tr>`).join('')}</table></div>
@@ -3374,7 +3376,7 @@ function scenePlanSVG(p, opts = {}) {
     // texte placé du côté opposé au public de l'objet
     const nx = -sn, nz = c; const tx = mid[0] - nx * (d + S * 14), tz = mid[1] - nz * (d + S * 14);
     const sub = `${o.z ? o.cols * o.rows + " pan. · " : ''}${fmt(loc.width / 1000, 2)} m${num(pl.rot) ? ` · ${num(pl.rot) > 0 ? '+' : ''}${num(pl.rot)}°` : ''}${num(pl.z) ? ` · h ${fmt(num(pl.z) / 1000, 2)} m` : ''}`;
-    s += `<text x="${tx}" y="${tz - S * 6}" font-size="${S * 13}" font-weight="700" text-anchor="middle" fill="${T.txt}" pointer-events="none">${esc(o.name)}</text>
+    s += `<text x="${tx}" y="${tz - S * 6}" font-size="${S * 13}" font-weight="700" text-anchor="middle" fill="${T.txt}" pointer-events="none">${sceneLocked(p, o.holder) ? '🔒 ' : ''}${esc(o.name)}</text>
       <text x="${tx}" y="${tz + S * 7}" font-size="${S * 10}" text-anchor="middle" fill="${T.mut}" pointer-events="none">${sub}</text></g>`;
   });
   s += powerPlanSVG(p, S, T);
@@ -3401,17 +3403,18 @@ function vScene() {
   ${p.screens.length ? `<div class="card" style="margin-bottom:16px;padding:12px">
     <div class="toolbar" style="margin-bottom:8px"><div class="seg">${[['face', 'Face', 0, 0.12], ['3q', '3/4', -0.55, 0.3], ['dessus', 'Dessus', 0, 1.35], ['gauche', 'Côté', -1.45, 0.15]].map(([k, l, y, pi]) => `<button data-act="sceneCam" data-y="${y}" data-p="${pi}">${l}</button>`).join('')}</div>
       <div class="seg"><button class="${v.mode !== 'ecran' ? 'on' : ''}" data-act="sceneMode" data-v="damier">Damier pixel map</button><button class="${v.mode === 'ecran' ? 'on' : ''}" data-act="sceneMode" data-v="ecran">Une couleur par écran</button></div>
-      <label class="row small" style="gap:6px"><input type="checkbox" data-scene-labels ${v.labels !== false ? 'checked' : ''}>Noms</label></div>
+      <label class="row small" style="gap:6px"><input type="checkbox" data-scene-labels ${v.labels !== false ? 'checked' : ''}>Noms</label>
+      <button class="${p.sceneLock ? 'primary' : ''}" data-act="sceneLockAll" title="Plus rien ne bouge à la souris (les cases de position restent modifiables)">${p.sceneLock ? '🔒 Tout est verrouillé' : '🔓 Tout verrouiller'}</button></div>
     <canvas id="scene3d"></canvas></div>
   ${venueCardHTML(p)}
   ${decorCardHTML(p)}
   ${powerCardHTML(p)}
   <div class="editor" style="grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)">
     <div class="card"><h3>Implantation — glissez les écrans</h3><div id="scenePlan" class="scene-plan">${scenePlanSVG(p)}</div>
-      <div class="tiny muted" style="margin-top:6px">Glisser : déplacer (pas de 10 cm) — les extrémités se collent aux écrans voisins (Alt : sans aimant) · Molette sur un écran : rotation ±5° · le public est en bas.</div></div>
-    <div class="card flat"><table><tr><th>Écran</th><th>X (m)</th><th>Profondeur (m)</th><th>Hauteur du bas (m)</th><th>Rotation (°)</th></tr>
+      <div class="tiny muted" style="margin-top:6px">🔒 = verrouillé · Glisser : déplacer (pas de 10 cm) — les extrémités se collent aux écrans voisins (Alt : sans aimant) · Molette sur un écran : rotation ±5° · le public est en bas.</div></div>
+    <div class="card flat"><table><tr><th>Écran</th><th>X (m)</th><th>Profondeur (m)</th><th>Hauteur du bas (m)</th><th>Rotation (°)</th><th></th></tr>
       ${objs.map((o) => { const loc = objLocal(o); const pl = o.holder.place; return `<tr class="${ui.sceneSel === o.key ? 'sel-row' : ''}"><td><span class="dot" style="background:${o.color}"></span><a data-act="openScreen" data-id="${o.s.id}">${esc(o.name)}</a><div class="tiny muted">${o.z ? `${esc(o.s.name)} · ${o.cols} pan. · ${fmt(loc.width / 1000, 2)} m` : `${fmt(loc.width / 1000, 2)} × ${fmt(loc.height / 1000, 2)} m`}</div></td>
-        <td>${inp(o, 'x', 0.1, fmt3(pl.x))}</td><td>${inp(o, 'y', 0.1, fmt3(pl.y))}</td><td>${inp(o, 'z', 0.1, fmt3(pl.z))}</td><td>${inp(o, 'rot', 5, num(pl.rot))}</td></tr>`; }).join('')}</table>
+        <td>${inp(o, 'x', 0.1, fmt3(pl.x))}</td><td>${inp(o, 'y', 0.1, fmt3(pl.y))}</td><td>${inp(o, 'z', 0.1, fmt3(pl.z))}</td><td>${inp(o, 'rot', 5, num(pl.rot))}</td><td>${lockBtn(o.key, o.holder)}</td></tr>`; }).join('')}</table>
       <div class="tiny muted" style="padding:10px 14px">X : position du centre (0 = axe de la scène) · Profondeur : + vers le public · Hauteur du bas : 0 = posé au sol, sinon accroché / sur pied · Rotation : + = sens horaire vu de dessus.</div>
       <div style="padding:0 14px 14px" class="grid g3">
         <div class="big-stats" style="grid-template-columns:1fr"><div><span>Pixels total</span><b>${fmt(tot.px)}</b></div></div>
@@ -3434,9 +3437,9 @@ function setupScene(p) {
     for (const q of V3._pick || []) { if (q.pts ? inPoly(q.pts) : dSeg(q.seg[0], q.seg[1]) < 6) return q.key; } return null; };
   c.onmousedown = (e) => {
     const m = mpos(e); const key = e.button === 0 && !e.shiftKey ? pick3(m) : null; const o = key ? sceneFind(p, key) : null;
-    if (o && o.holder.place) { e.preventDefault(); const pl = o.holder.place; V3.frozenB = V3._B; ui.sceneSel = key; od = { key, h: o.holder, x0: num(pl.x), y0: num(pl.y), z0: num(pl.z), m0: m, vert: e.ctrlKey || e.metaKey }; c.style.cursor = 'grabbing'; return; }
+    if (o && o.holder.place && !sceneLocked(p, o.holder)) { e.preventDefault(); const pl = o.holder.place; V3.frozenB = V3._B; ui.sceneSel = key; od = { key, h: o.holder, x0: num(pl.x), y0: num(pl.y), z0: num(pl.z), m0: m, vert: e.ctrlKey || e.metaKey }; c.style.cursor = 'grabbing'; return; }
     drag = { x: e.clientX, y: e.clientY, yaw: V3.yaw, pitch: V3.pitch }; };
-  c.addEventListener('mousemove', (e) => { if (od || drag) return; c.style.cursor = pick3(mpos(e)) ? 'grab' : 'default'; });
+  c.addEventListener('mousemove', (e) => { if (od || drag) return; const k = pick3(mpos(e)); const o = k ? sceneFind(p, k) : null; c.style.cursor = o && !sceneLocked(p, o.holder) ? 'grab' : 'default'; });
   const moveObj = (e) => {
     const P = V3._P; if (!P) return; const m = mpos(e); const pl = od.h.place; const base = [od.x0, od.z0, od.y0]; const s0 = P(base); const tx = s0[0] + m[0] - od.m0[0], ty = s0[1] + m[1] - od.m0[1];
     if (od.vert) { const a = P(base), b = P([base[0], base[1] + 100, base[2]]); const k = (b[1] - a[1]) / 100 || -0.01; pl.z = Math.max(0, Math.round((od.z0 + (ty - s0[1]) / k) / 10) * 10); }
@@ -3444,7 +3447,7 @@ function setupScene(p) {
       pl.x = Math.round(x / 100) * 100; pl.y = Math.round(z / 100) * 100; if (!e.altKey) sceneSnap(p, od.key, od.h); }
     redraw(); const w2 = document.getElementById('scenePlan'); if (w2) w2.innerHTML = scenePlanSVG(p); syncPlaceInputs(od.key, od.h); };
   c.onwheel = (e) => { e.preventDefault();
-    if (e.shiftKey) { const key = pick3(mpos(e)) || ui.sceneSel; const o = key ? sceneFind(p, key) : null; if (o && o.holder.place) { let r = num(o.holder.place.rot) + ((e.deltaY || e.deltaX) < 0 ? 5 : -5); if (r > 180) r -= 360; if (r < -180) r += 360; o.holder.place.rot = r; ui.sceneSel = key; V3.frozenB = V3.frozenB || V3._B; redraw(); syncPlaceInputs(key, o.holder); const w2 = document.getElementById('scenePlan'); if (w2) w2.innerHTML = scenePlanSVG(p); clearTimeout(ui.sceneSaveT); ui.sceneSaveT = setTimeout(() => { V3.frozenB = null; Store.save(); }, 600); } return; }
+    if (e.shiftKey) { const key = pick3(mpos(e)) || ui.sceneSel; const o = key ? sceneFind(p, key) : null; if (o && o.holder.place && !sceneLocked(p, o.holder)) { let r = num(o.holder.place.rot) + ((e.deltaY || e.deltaX) < 0 ? 5 : -5); if (r > 180) r -= 360; if (r < -180) r += 360; o.holder.place.rot = r; ui.sceneSel = key; V3.frozenB = V3.frozenB || V3._B; redraw(); syncPlaceInputs(key, o.holder); const w2 = document.getElementById('scenePlan'); if (w2) w2.innerHTML = scenePlanSVG(p); clearTimeout(ui.sceneSaveT); ui.sceneSaveT = setTimeout(() => { V3.frozenB = null; Store.save(); }, 600); } return; }
     ui.sceneView.zoom = Math.max(0.3, Math.min(5, ui.sceneView.zoom * (e.deltaY < 0 ? 1.1 : 0.9))); redraw(); };
   c.ondblclick = () => { Object.assign(ui.sceneView, { yaw: 0, pitch: 0.12, zoom: 1 }); redraw(); };
   // Plan : glisser-déposer
@@ -3455,12 +3458,12 @@ function setupScene(p) {
     const g = e.target.closest('[data-scr]'); if (!g) return; e.preventDefault();
     const o = sceneFind(p, g.dataset.scr); if (!o) return; const s = o.holder; const svg = wrap.querySelector('svg'); const q = toSvg(svg, e);
     const [x, y, w, h] = svg.dataset.vb.split(',').map(Number);
-    ui.sceneSel = o.key; pd = { s, key: o.key, ox: q.x - num(s.place.x), oy: q.y - num(s.place.y), vb: { x, y, w, h } };
+    ui.sceneSel = o.key; if (sceneLocked(p, s)) { refresh({ x, y, w, h }); return; } pd = { s, key: o.key, ox: q.x - num(s.place.x), oy: q.y - num(s.place.y), vb: { x, y, w, h } };
     refresh(pd.vb);
   };
   wrap.onwheel = (e) => {
     const g = e.target.closest('[data-scr]'); if (!g) return; e.preventDefault();
-    const o = sceneFind(p, g.dataset.scr); if (!o) return; const s = o.holder; let r = num(s.place.rot) + (e.deltaY < 0 ? 5 : -5); if (r > 180) r -= 360; if (r < -180) r += 360; s.place.rot = r;
+    const o = sceneFind(p, g.dataset.scr); if (!o || sceneLocked(p, o.holder)) return; const s = o.holder; let r = num(s.place.rot) + (e.deltaY < 0 ? 5 : -5); if (r > 180) r -= 360; if (r < -180) r += 360; s.place.rot = r;
     const svg = wrap.querySelector('svg'); const [x, y, w, h] = svg.dataset.vb.split(',').map(Number); ui.sceneSel = o.key;
     refresh({ x, y, w, h }); syncPlaceInputs(o.key, s); clearTimeout(ui.sceneSaveT); ui.sceneSaveT = setTimeout(() => Store.save(), 400);
   };
@@ -3478,6 +3481,8 @@ function sceneSnap(p, key, holder) {
   objs.forEach((o) => { if (o.key === key || !o.holder.place) return; objEnds(o).forEach((q) => mine.forEach((m) => { const d = Math.hypot(q[0] - m[0], q[1] - m[1]); if (d < 400 && (!best || d < best.d)) best = { d, dx: q[0] - m[0], dy: q[1] - m[1] }; })); });
   if (best) { holder.place.x = Math.round(num(holder.place.x) + best.dx); holder.place.y = Math.round(num(holder.place.y) + best.dy); }
 }
+const sceneLocked = (p, h) => !!(p.sceneLock || (h && h.place && h.place.lock));
+const lockBtn = (key, h) => `<button class="sm ghost" data-act="plLock" data-k="${key}" title="${h.place && h.place.lock ? 'Déverrouiller' : 'Verrouiller (ne bouge plus à la souris)'}" style="${h.place && h.place.lock ? 'color:var(--warn)' : 'opacity:.55'}">${h.place && h.place.lock ? '🔒' : '🔓'}</button>`;
 function sceneFind(p, key) { if (String(key).startsWith('pw:')) { const pt = powerList(p).find((x) => 'pw:' + x.id === key); return pt ? { key, holder: pt } : null; } if (String(key).startsWith('dec:')) { const d = decorList(p).find((x) => 'dec:' + x.id === key); if (!d) return null; d.place = d.place || { x: 0, y: 0, z: 0, rot: 0 }; return { key, holder: d }; } return sceneObjects(p).find((x) => x.key === key); }
 function syncPlaceInputs(key, s) {
   if (String(key).startsWith('pw:')) { const id = key.slice(3); [['px', 'x'], ['py', 'y']].forEach(([a, k]) => { const el = document.querySelector(`[data-pw="${a}"][data-id="${id}"]`); if (el) el.value = fmt3(s.place[k]); }); return; }
