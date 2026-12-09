@@ -516,7 +516,7 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.20.1';
+const APP_VERSION = '4.20.2';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -2596,12 +2596,12 @@ const pagesActions = {
   async pagesTest(fromSave) {
     const st = Store.db.settings; const base = pagesBase(); toast('Vérification de la page…');
     try {
-      const html = await withTimeout(fetchText(base + 'index.html'), 20000);
+      const html = await withTimeout(fetchText(base + 'index.html?v=' + Date.now()), 60000).catch((e) => { throw new Error('page GitHub injoignable (' + e.message + ') : vérifiez l\'adresse ' + base + ' dans le navigateur'); });
       if (!html.includes(PAGES_MARK)) throw new Error('la page trouvée n\'est pas celle de l\'application (vérifiez le fichier index.html déposé)');
       if (!html.includes(JSON.stringify(st.replyUrl.trim()).replace(/</g, '\\u003c'))) throw new Error('la page a été générée pour une autre adresse de script : retéléchargez index.html et remplacez-le');
-      const j = await withTimeout(remoteGet({ action: 'info', t: 'rtestpage' }), 25000).catch((e) => { throw new Error(/Clé invalide/.test(e.message) ? 'le script Google doit être mis à jour (v7)' : e.message); });
+      const j = await withTimeout(remoteGet({ action: 'info', t: 'rtestpage' }), 60000).catch((e) => { throw new Error(/Clé invalide/.test(e.message) ? 'le script Google doit être mis à jour (v7)' : 'la page est en ligne mais le script Google ne répond pas (' + e.message + ')'); });
       void j; st.pagesApi = st.replyUrl.trim();
-      st.pagesMobile = await withTimeout(fetchText(base + 'app.html'), 15000).then((t) => t.includes(MOBILE_MARK)).catch(() => false);
+      st.pagesMobile = await withTimeout(fetchText(base + 'app.html?v=' + Date.now()), 60000).then((t) => t.includes(MOBILE_MARK)).catch(() => false);
       Store.save(); render();
       toast(st.pagesMobile ? 'Pages en ligne ✔ (techniciens + application téléphone) 🎉' : 'Page en ligne ✔ — l\'application téléphone n\'est pas encore déposée (pack, étape 1)'); confetti();
     } catch (e) {
