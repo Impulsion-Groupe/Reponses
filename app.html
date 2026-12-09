@@ -516,7 +516,7 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.20.2';
+const APP_VERSION = '4.21.0';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -1658,6 +1658,7 @@ function reqVars(r, p) {
 }
 function fleetVars(f, p) {
   const t = getTech(f.driverId) || {}; const v = getVehicle(f.vehicleId) || {};
+  if (f.rental) return { prenom: t.firstName, nom: t.lastName, societe: Store.db.settings.company, projet: p.name, client: p.client, lieu: p.venue, dates: `départ loc ${fmtDT(f.rental.dep)} → retour ${fmtDT(f.rental.ret)}`, vehicule: `${f.rental.type || 'véhicule de location'}${f.rental.agency ? ' (' + f.rental.agency + ')' : ''}`, immat: f.rental.ref ? 'résa ' + f.rental.ref : '', role: 'Chauffeur' };
   return { prenom: t.firstName, nom: t.lastName, societe: Store.db.settings.company, projet: p.name, client: p.client, lieu: p.venue, dates: fmtDays(rangeDays(f.start, f.end)), vehicule: v.name, immat: v.plate, role: 'Chauffeur' };
 }
 // Message proposé selon l'étape : option/booking → relance → confirmation officielle
@@ -1701,6 +1702,18 @@ function techBusy(techId, dates, excludeReqId) {
   return out.sort((a, b) => ST_RANK[b.r.status] - ST_RANK[a.r.status]);
 }
 const busyTxt = (b) => `${CREW_ST[b.r.status].ic} ${CREW_ST[b.r.status].l} sur ${esc(b.p.name)} (${fmtDaysShort(b.common)})`;
+/* ---------- Véhicules de location (v4.21) : f.rental = { status, type, agency, ref, dep, ret (date+heure), price, m3, kg } ---------- */
+const RENT_ST = { ask: { l: 'À demander', c: 'var(--bad)', ic: '🔴' }, sent: { l: 'Demande effectuée', c: 'var(--warn)', ic: '🟠' }, ok: { l: 'Réservation validée', c: 'var(--ok)', ic: '🟢' }, cancel: { l: 'Annulée', c: 'var(--muted)', ic: '⚪' } };
+const rentLabel = (f) => (f.rental ? `🔑 ${f.rental.type || 'Véhicule de location'}${f.rental.agency ? ' · ' + f.rental.agency : ''}` : '');
+const fmtDT = (s) => (s ? new Date(s).toLocaleString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
+function rentals(filter) { const out = []; Store.db.projects.filter((p) => p.status !== 'annule').forEach((p) => (p.fleet || []).forEach((f) => { if (f.rental && (!filter || filter(f, p))) out.push({ p, f }); })); return out.sort((a, b) => (a.f.rental.dep || a.f.start || '').localeCompare(b.f.rental.dep || b.f.start || '')); }
+const rentTodo = () => rentals((f, p) => ['ask', 'sent'].includes(f.rental.status) && (p.end || p.start || '') >= todayISO());
+function rentalsHTML() {
+  const L = rentals((f, p) => (p.end || p.start || '9') >= addDays(todayISO(), -30));
+  return L.length ? `<div class="card flat"><table><tr><th>Projet</th><th>Véhicule</th><th>Loueur · n° résa</th><th>Départ loc</th><th>Retour loc</th><th>Statut</th><th class="num">Prix HT</th></tr>${L.map(({ p, f }) => { const R = f.rental; const S = RENT_ST[R.status] || RENT_ST.ask;
+    return `<tr class="click" data-act="openProject" data-id="${p.id}"><td><b>${esc(p.name)}</b><div class="tiny muted">${fmtDate(p.start)}</div></td><td>🔑 ${esc(R.type || '—')}</td><td>${esc(R.agency || '—')}${R.ref ? `<div class="tiny muted">${esc(R.ref)}</div>` : ''}</td><td>${fmtDT(R.dep)}</td><td>${fmtDT(R.ret)}</td><td><b style="color:${S.c}">${S.ic} ${S.l}</b></td><td class="num">${R.price ? eur(R.price) : '—'}</td></tr>`; }).join('')}</table></div>`
+    : '<div class="card empty"><div class="e">🔑</div>Aucune location. Dans un projet → Transport → « ＋ Véhicule de location ».</div>';
+}
 function vehicleBusy(vehicleId, start, end, excludeId) {
   const out = [];
   activeProjects().forEach((p) => p.fleet.forEach((f) => {
@@ -1727,7 +1740,7 @@ function projectLoad(p) {
     if (num(x.volumeM3)) m3 += u.qty * num(x.volumeM3); else missingV++;
   });
   let capKg = 0, capM3 = 0;
-  p.fleet.forEach((f) => { const v = getVehicle(f.vehicleId); if (v) { capKg += num(v.payloadKg); capM3 += num(v.volumeM3); } });
+  p.fleet.forEach((f) => { if (f.rental) { if (f.rental.status !== 'cancel') { capKg += num(f.rental.kg); capM3 += num(f.rental.m3); } return; } const v = getVehicle(f.vehicleId); if (v) { capKg += num(v.payloadKg); capM3 += num(v.volumeM3); } });
   return { kg, m3, capKg, capM3, missingW, missingV };
 }
 
@@ -1781,7 +1794,7 @@ function fleetSection(p) {
   const valid = new Set(p.crew.filter((r) => r.status === 'valide').map((r) => r.techId));
   const techs = [...Store.db.techs].filter((t) => t.active !== false).sort((a, b) => (valid.has(b.id) - valid.has(a.id)) || techName(a).localeCompare(techName(b)));
   return `<div class="row" style="justify-content:space-between;margin:26px 0 12px"><h2 style="margin:0">🚚 Transport</h2>
-    <button class="primary" data-act="addFleet" ${Store.db.vehicles.length ? '' : 'disabled title="Ajoutez d\'abord des véhicules (menu Véhicules)"'}>＋ Affecter un véhicule</button></div>
+    <div class="row"><button data-act="addRental">＋ Véhicule de location</button><button class="primary" data-act="addFleet" ${Store.db.vehicles.length ? '' : 'disabled title="Ajoutez d\'abord des véhicules (menu Véhicules)"'}>＋ Affecter un véhicule</button></div></div>
   <div class="card flat">
     <div class="row" style="padding:14px 16px;gap:26px">
       <div><div class="tiny muted">POIDS ESTIMÉ / CHARGE UTILE</div><div class="row" style="gap:10px"><b>${fmt(L.kg)} kg</b> / ${fmt(L.capKg)} kg ${bar(L.kg, L.capKg)}</div>${L.missingW ? `<div class="tiny muted">${L.missingW} référence(s) sans poids renseigné</div>` : ''}</div>
@@ -1790,7 +1803,17 @@ function fleetSection(p) {
     </div>
     ${p.fleet.length ? `<table><tr><th>Véhicule</th><th>Départ</th><th>Retour</th><th>Chauffeur</th><th>Note</th><th class="num"></th></tr>
     ${p.fleet.map((f) => {
-      const v = getVehicle(f.vehicleId); const d = getTech(f.driverId);
+      const d = getTech(f.driverId);
+      if (f.rental) { const R = f.rental; const S = RENT_ST[R.status] || RENT_ST.ask; const late = R.status === 'ask' && p.start && p.start <= addDays(todayISO(), 10);
+        const rin = (k, ph, w, type = 'text') => `<input type="${type}" data-rent="${k}" data-id="${f.id}" value="${esc(R[k] == null ? '' : R[k])}" placeholder="${ph}" style="width:${w}px">`;
+        return `<tr style="background:color-mix(in srgb, ${S.c} 7%, transparent)"><td><div class="tiny" style="font-weight:700;color:${S.c}">🔑 LOCATION</div>${rin('type', 'Utilitaire 20 m³, camion 7,5 t…', 190)}<div class="row" style="gap:4px;margin-top:4px">${rin('agency', 'Loueur / agence', 120)}${rin('ref', 'N° réservation', 90)}</div>
+          <div class="row" style="gap:4px;margin-top:4px"><select data-rent="status" data-id="${f.id}" style="font-weight:700;color:${S.c}">${Object.entries(RENT_ST).map(([k, x]) => `<option value="${k}" ${R.status === k ? 'selected' : ''}>${x.ic} ${x.l}</option>`).join('')}</select>${rin('price', 'Prix HT €', 80, 'number')}</div>
+          <div class="row tiny muted" style="gap:4px;margin-top:4px">Volume ${rin('m3', 'm³', 50, 'number')} Charge ${rin('kg', 'kg', 60, 'number')}</div>${late ? '<div class="tiny" style="color:var(--bad)">⚠ Projet dans moins de 10 jours : location pas encore demandée</div>' : ''}</td>
+        <td><div class="tiny muted">Départ loc</div><input type="datetime-local" data-rent="dep" data-id="${f.id}" value="${esc(R.dep || '')}"></td><td><div class="tiny muted">Retour loc</div><input type="datetime-local" data-rent="ret" data-id="${f.id}" value="${esc(R.ret || '')}"></td>
+        <td><select data-fl="driverId" data-id="${f.id}"><option value="">— À définir —</option>${techs.map((t) => `<option value="${t.id}" ${t.id === f.driverId ? 'selected' : ''}>${valid.has(t.id) ? '★ ' : ''}${esc(techName(t))} (${t.licence || '—'})</option>`).join('')}</select></td>
+        <td><input data-fl="note" data-id="${f.id}" value="${esc(f.note || '')}" placeholder="Adresse agence, horaires…" style="width:150px"></td>
+        <td class="num" style="white-space:nowrap"><button class="sm wa" data-act="fleetSend" data-id="${f.id}" ${d && normPhone(d.phone) ? '' : 'disabled title="Choisissez un chauffeur avec téléphone"'}>💬 Chauffeur</button><button class="sm ghost danger" data-act="delFleet" data-id="${f.id}">✕</button></td></tr>`; }
+      const v = getVehicle(f.vehicleId);
       const warn = [];
       if (v) {
         vehicleBusy(v.id, f.start, f.end, f.id).forEach((b) => warn.push({ cls: 'bad', txt: `Déjà pris sur ${esc(b.p.name)} (${fmtDaysShort(rangeDays(b.f.start, b.f.end))})` }));
@@ -2014,8 +2037,9 @@ function techForm(t) {
 
 function vVehicles() {
   ui.vehTab = ui.vehTab || 'list'; ui.vehStart = ui.vehStart || addDays(todayISO(), -3);
-  const tabs = [['list', '🚚 Véhicules'], ['planning', '🗓️ Planning']];
+  const nT = rentTodo().length; const tabs = [['list', '🚚 Véhicules'], ['planning', '🗓️ Planning'], ['rent', `🔑 Locations${nT ? ' (' + nT + ' à traiter)' : ''}`]];
   let body = '';
+  if (ui.vehTab === 'rent') body = rentalsHTML();
   if (ui.vehTab === 'list') {
     const list = [...Store.db.vehicles].sort((a, b) => (b.active !== false) - (a.active !== false) || (a.name || '').localeCompare(b.name || ''));
     const t0 = todayISO();
@@ -2075,6 +2099,7 @@ function todoHTML() {
     if (parts.length) items.push(`<div class="alert">👷 <b>${esc(p.name)}</b> — ${parts.join(', ')} <a data-act="openProject" data-id="${p.id}">Voir →</a></div>`);
   });
   Store.db.vehicles.filter((v) => v.active !== false).forEach((v) => vehAlerts(v).forEach((a) => items.push(`<div class="alert ${a.cls === 'bad' ? 'bad' : ''}">🚚 <b>${esc(v.name)}</b> (${esc(v.plate || '')}) — ${a.txt} <a data-nav-go="vehicles">Voir →</a></div>`)));
+  rentTodo().filter(({ p }) => (p.start || '') <= addDays(todayISO(), 21)).forEach(({ p, f }) => { const S = RENT_ST[f.rental.status]; items.push(`<div class="alert ${f.rental.status === 'ask' ? 'bad' : ''}">🔑 <b>${esc(f.rental.type || 'Location')}</b> pour <b>${esc(p.name)}</b> (${fmtDate(p.start)}) — ${S.ic} ${S.l} <a data-act="openProject" data-id="${p.id}">Voir →</a></div>`); });
   return items.length ? `<hr class="sep"><h3>Équipe & véhicules</h3>${items.join('')}` : '';
 }
 
@@ -2086,7 +2111,7 @@ function crewPdfPage(p, hdr) {
     ${crew.length ? `<h2>Équipe technique</h2><table><tr><th>Technicien</th><th>Téléphone</th><th>Poste</th><th>Dates</th><th>Statut</th></tr>
     ${crew.map((r) => { const t = getTech(r.techId) || {}; return `<tr><td><b>${esc(techName(t))}</b></td><td>${esc(t.phone || '')}</td><td>${esc(r.role || '')}</td><td>${esc(fmtDays(r.dates))}${hoursShort(r) ? '<br><small>🕐 ' + esc(hoursShort(r)) + '</small>' : ''}</td><td>${CREW_ST[r.status].l}</td></tr>`; }).join('')}</table>` : ''}
     ${p.fleet.length ? `<h2 style="margin-top:16px">Transport</h2><table><tr><th>Véhicule</th><th>Immatriculation</th><th>Départ</th><th>Retour</th><th>Chauffeur</th><th>Téléphone</th><th>Note</th></tr>
-    ${p.fleet.map((f) => { const v = getVehicle(f.vehicleId) || {}; const d = getTech(f.driverId) || {}; return `<tr><td><b>${esc(v.name || '')}</b></td><td>${esc(v.plate || '')}</td><td>${fmtDate(f.start)}</td><td>${fmtDate(f.end)}</td><td>${f.driverId ? esc(techName(d)) : '—'}</td><td>${esc(d.phone || '')}</td><td>${esc(f.note || '')}</td></tr>`; }).join('')}</table>
+    ${p.fleet.map((f) => { const R = f.rental; const v = R ? { name: `🔑 ${R.type || 'Location'}${R.agency ? ' — ' + R.agency : ''} (${(RENT_ST[R.status] || RENT_ST.ask).l})`, plate: R.ref ? 'Résa ' + R.ref : '' } : getVehicle(f.vehicleId) || {}; const d = getTech(f.driverId) || {}; return `<tr><td><b>${esc(v.name || '')}</b></td><td>${esc(v.plate || '')}</td><td>${R && R.dep ? fmtDT(R.dep) : fmtDate(f.start)}</td><td>${R && R.ret ? fmtDT(R.ret) : fmtDate(f.end)}</td><td>${f.driverId ? esc(techName(d)) : '—'}</td><td>${esc(d.phone || '')}</td><td>${esc(f.note || '')}</td></tr>`; }).join('')}</table>
     <div class="muted" style="margin-top:4px">Charge estimée : ${fmt(projectLoad(p).kg)} kg / ${fmt(projectLoad(p).capKg)} kg · ${fmt(projectLoad(p).m3, 1)} m³ / ${fmt(projectLoad(p).capM3, 1)} m³</div>` : ''}</div>`;
 }
 
@@ -2200,6 +2225,8 @@ const teamActions = {
   async queueSms() { const it = queueItem(); await linkReady(it, document.getElementById('qMsg').value); openExternal(smsLink(it.t.phone, document.getElementById('qMsg').value)); queueMark('sms'); queueNext(); },
   async queueMail() { const it = queueItem(); await linkReady(it, document.getElementById('qMsg').value); openExternal(mailLink(it.t.email, `${it.p.name} — ${MSG_KINDS[it.kind]}`, document.getElementById('qMsg').value)); queueMark('email'); queueNext(); },
   // --- transport ---
+  addRental() { const p = curProject(); const dep = p.start ? addDays(p.start, -1) + 'T08:00' : ''; const ret = p.end ? addDays(p.end, 1) + 'T18:00' : '';
+    p.fleet.push({ id: uid('flt'), vehicleId: '', rental: { status: 'ask', type: 'Utilitaire 20 m³', agency: '', ref: '', dep, ret, price: '' }, start: p.start, end: p.end, driverId: '', note: '' }); Store.save(); render(); },
   addFleet() {
     const p = curProject(); const used = new Set(p.fleet.map((f) => f.vehicleId));
     const free = Store.db.vehicles.filter((v) => v.active !== false && !used.has(v.id)).sort((a, b) => vehicleBusy(a.id, p.start, p.end).length - vehicleBusy(b.id, p.start, p.end).length)[0] || Store.db.vehicles[0];
@@ -2235,6 +2262,9 @@ function teamChange(t) {
   if (t.dataset.sol && ui.sol) { ui.sol[t.dataset.sol] = t.value; if (t.dataset.sol === 'skill') openModal(solicitHTML()); return true; }
   if (t.dataset.crewneeded !== undefined) { curProject().crewNeeded = Math.max(0, num(t.value)); Store.save(); render(); return true; }
   if (t.dataset.reqrole) { const { r } = findReq(t.dataset.reqrole); if (r) { r.role = t.value; Store.save(); } return true; }
+  if (t.dataset.rent) { const { f } = findFleet(t.dataset.id); if (!f || !f.rental) return true; const k = t.dataset.rent; f.rental[k] = ['price', 'm3', 'kg'].includes(k) ? (t.value === '' ? '' : num(t.value)) : t.value;
+    if (k === 'dep' && t.value) f.start = t.value.slice(0, 10); if (k === 'ret' && t.value) f.end = t.value.slice(0, 10); if (k === 'status') f.rental.statusAt = new Date().toISOString();
+    Store.save(); if (['status', 'dep', 'ret', 'm3', 'kg'].includes(k)) render(); return true; }
   if (t.dataset.fl) {
     const { f } = findFleet(t.dataset.id); if (!f) return true; f[t.dataset.fl] = t.value;
     if (t.dataset.fl === 'start' && f.end && f.end < f.start) f.end = f.start;
@@ -5274,7 +5304,7 @@ function roadmapData(p, lite) {
   const rm = ensureRoadmap(p); const inc = rm.include; const st = Store.db.settings;
   const crew = p.crew.filter((r) => r.status === 'valide' || (inc.options && r.status === 'option'))
     .map((r) => { const t = getTech(r.techId) || {}; return { name: techName(t), phone: inc.phones ? t.phone || '' : '', role: r.role || '', dates: fmtDays(r.dates) + (hoursShort(r) ? ' · 🕐 ' + hoursShort(r) : ''), status: r.status === 'option' ? 'Option' : 'Validé' }; });
-  const fleet = p.fleet.map((f) => { const v = getVehicle(f.vehicleId) || {}; const d = getTech(f.driverId) || {}; return { vehicle: v.name || '', plate: v.plate || '', dates: fmtDays(rangeDays(f.start, f.end)), driver: f.driverId ? techName(d) : '', phone: inc.phones ? d.phone || '' : '', note: f.note || '' }; });
+  const fleet = p.fleet.filter((f) => !f.rental || f.rental.status !== 'cancel').map((f) => { const v = f.rental ? { name: `🔑 ${f.rental.type || 'Location'}${f.rental.agency ? ' — ' + f.rental.agency : ''}${f.rental.status !== 'ok' ? ' (' + RENT_ST[f.rental.status].l.toLowerCase() + ')' : ''}`, plate: f.rental.ref ? 'Résa ' + f.rental.ref : '' } : getVehicle(f.vehicleId) || {}; const d = getTech(f.driverId) || {}; return { vehicle: v.name || '', plate: v.plate || '', dates: f.rental && f.rental.dep ? `${fmtDT(f.rental.dep)} → ${fmtDT(f.rental.ret)}` : fmtDays(rangeDays(f.start, f.end)), driver: f.driverId ? techName(d) : '', phone: inc.phones ? d.phone || '' : '', note: f.note || '' }; });
   const material = [...projectUsage(p).entries()].map(([pid, u]) => { const x = getProduct(pid); return x && { ref: x.ref, name: x.name, cat: CATEGORIES[x.category], qty: u.qty, m2: panelM2(x) ? fmt(m2(x, u.qty), 2) + ' m²' : '' }; }).filter(Boolean);
   const screens = p.screens.map((s) => {
     const g = screenGeometry(s); const pe = resolvePlan(s, 'elec'), pd = resolvePlan(s, 'data'); const ds = dataSummary(s, pd); const prod = getProduct(s.productId) || {};
@@ -8171,7 +8201,7 @@ function projectFinance(p) {
   const T = tickets().filter((x) => x.projectId === p.id && x.status !== 'refuse'); const tk = (g) => r2(T.filter((x) => (TICKET_CATS[x.cat] || TICKET_CATS.autre).g === g).reduce((a, x) => a + tkHT(x), 0));
   const qc = (pred) => (q ? r2(q.lines.filter(pred).reduce((a, l) => a + lineCost(l), 0)) : 0);
   const crew = p.crew.filter((r) => r.status === 'valide'); const techReal = r2(crew.reduce((a, r) => a + r.dates.length * num(rateFor(r.role || 'Technicien LED').cost), 0));
-  const fleetReal = r2(p.fleet.reduce((a, f) => { const v = getVehicle(f.vehicleId); return a + (v ? num(v.costDay) * Math.max(1, rangeDays(f.start, f.end || f.start).length) : 0); }, 0));
+  const fleetReal = r2(p.fleet.reduce((a, f) => { if (f.rental) return a + (f.rental.status !== 'cancel' ? num(f.rental.price) : 0); const v = getVehicle(f.vehicleId); return a + (v ? num(v.costDay) * Math.max(1, rangeDays(f.start, f.end || f.start).length) : 0); }, 0));
   const isLife = (l) => l.src === 'hotel' || l.src === 'meals'; const subCost = r2((p.sublets || []).filter((s) => s.status !== 'annule').reduce((a, s) => a + num(s.cost), 0));
   const rows = [
     { k: 'prod', l: '📦 Matériel (coût interne, sous-location, achats)', prev: qc((l) => l.b === 'prod'), real: r2(qc((l) => l.b === 'prod') + tk('prod') + subCost), det: [tk('prod') ? `tickets ${eur(tk('prod'))}` : '', subCost ? `sous-location ${eur(subCost)}` : ''].filter(Boolean).join(' · ') },
