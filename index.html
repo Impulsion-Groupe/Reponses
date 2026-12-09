@@ -554,6 +554,31 @@ function upSend() {
     .catch(function (e) { UP.busy = false; upDraw(); var m = (e && e.message) || String(e); if (/Clé invalide|Action inconnue/i.test(m)) m = 'le script Google de la société n’est pas à jour (ce n’est pas un problème de votre côté). Prévenez le bureau : il faut publier la nouvelle version du script.'; alert('Pas envoyé : ' + m); });
 }
 
+/* ---------- v4.20 : signaler une anomalie depuis le QR code d'un flight / d'une dalle ---------- */
+var QRN = { cat: 'panne', note: '', file: null, busy: false, done: false };
+var QRN_CATS = [['panne', '🔴 Panne / casse'], ['abime', '🟠 Abîmé / à vérifier'], ['manquant', '❓ Manquant / incomplet'], ['autre', '💬 Autre remarque']];
+function qrNoteDraw(code, esp) {
+  var app = document.getElementById('app'); var c = String(code).replace(/[^A-Za-z0-9-]/g, '');
+  var lost = '<div class="card"><div class="big">📦</div><b>Matériel ' + c + '</b><br>Propriété de <b>' + COMPANY.replace(/[<>&]/g, '') + '</b>.<br><span class="muted">Vous l’avez trouvé ? Merci de nous prévenir' + (PHONE ? ' : <a href="tel:' + PHONE.replace(/[^0-9+]/g, '') + '">' + PHONE.replace(/[<>&]/g, '') + '</a>' : '') + '.</span></div>';
+  if (!esp) { app.innerHTML = lost + '<div class="card muted" style="font-size:13px">Vous êtes technicien ? Ouvrez une fois votre lien « Mes bookings » sur ce téléphone : vous pourrez ensuite signaler une anomalie en scannant le QR code.</div>'; return; }
+  if (QRN.done) { app.innerHTML = '<div class="card done"><div class="big">✅</div><b>Signalement envoyé</b><br><span class="muted">Matériel ' + c + ' — merci, le bureau est prévenu.</span><br><br><button class="e-b" onclick="QRN={cat:\'panne\',note:\'\',file:null,busy:false,done:false};qrNoteDraw(\'' + c + '\',\'' + esp + '\')">Faire un autre signalement</button></div>'; return; }
+  var h = '<div class="card"><b style="font-size:18px">📦 Matériel ' + c + '</b><div class="muted" style="margin-top:4px">Signaler une anomalie au bureau</div>';
+  h += '<div class="e-chips" style="margin-top:12px">' + QRN_CATS.map(function (x) { return '<button class="e-chip" data-qrc="' + x[0] + '" style="cursor:pointer;' + (QRN.cat === x[0] ? 'background:#19a6cc;color:#06131a;border-color:#19a6cc' : 'background:#16222a;color:#e9f0f3;border-color:#2f4552') + '">' + x[1] + '</button>'; }).join('') + '</div>';
+  h += '<div class="e-l">Commentaire</div><textarea id="qrNote" rows="4" style="width:100%;box-sizing:border-box;border-radius:10px;border:1px solid #2f4552;background:#0c1418;color:#e9f0f3;padding:10px;font-size:16px" placeholder="Ex. 2 modules HS en bas à gauche, câble data abîmé…">' + String(QRN.note).replace(/[<>&]/g, '') + '</textarea>';
+  h += '<label class="e-b" style="display:block;margin-top:10px;cursor:pointer;text-align:center">📸 ' + (QRN.file ? 'Photo ajoutée ✔ (changer)' : 'Ajouter une photo (facultatif)') + '<input type="file" accept="image/*" capture="environment" id="qrPhoto" style="display:none"></label>';
+  h += '<button class="e-b go" id="qrGo" style="display:block;width:100%;margin-top:12px;cursor:pointer" ' + (QRN.busy ? 'disabled' : '') + '>' + (QRN.busy ? 'Envoi…' : 'Envoyer le signalement') + '</button></div>' + lost;
+  app.innerHTML = h;
+  app.onclick = function (e) { var b = e.target.closest && e.target.closest('[data-qrc]'); if (b) { QRN.note = document.getElementById('qrNote').value; QRN.cat = b.getAttribute('data-qrc'); qrNoteDraw(c, esp); } };
+  document.getElementById('qrPhoto').onchange = function (ev) { QRN.note = document.getElementById('qrNote').value; QRN.file = (ev.target.files || [])[0] || null; qrNoteDraw(c, esp); };
+  document.getElementById('qrGo').onclick = function () {
+    QRN.note = document.getElementById('qrNote').value; if (!QRN.note.trim() && QRN.cat === 'autre') { alert('Écrivez un commentaire.'); return; }
+    QRN.busy = true; qrNoteDraw(c, esp);
+    (QRN.file ? upShrink(QRN.file) : Promise.resolve('')).then(function (b64) { var pl = { action: 'techup', e: esp, kind: 'note', cat: QRN.cat, label: c, note: QRN.note.slice(0, 500) }; if (b64) { pl.b64 = b64; pl.mime = 'image/jpeg'; pl.name = 'signalement-' + c + '.jpg'; } return post(pl); })
+      .then(function (j) { if (!j || !j.ok) throw new Error((j && j.error) || 'Erreur'); QRN.busy = false; QRN.done = true; qrNoteDraw(c, esp); })
+      .catch(function (e) { QRN.busy = false; qrNoteDraw(c, esp); var m = (e && e.message) || String(e); if (/Clé invalide|Action inconnue/.test(m)) m = 'le script Google de la société n’est pas à jour. Prévenez le bureau.'; alert('Pas envoyé : ' + m); });
+  };
+}
+
 function runReply(D) {
 
 var app = document.getElementById('app');
@@ -1066,12 +1091,12 @@ var QTOK = null; try { QTOK = localStorage.getItem('ip_stock'); } catch (x) {}
 if (QQ && QTOK) { location.replace(location.href.replace(/[?#].*$/, '') + '?s=' + encodeURIComponent(QTOK) + '&code=' + encodeURIComponent(QQ)); }
 else if (QQ) {
   useCss('css-r'); document.getElementById('sub').textContent = 'MATÉRIEL';
-  document.getElementById('app').innerHTML = '<div class="card done"><div class="big">📦</div><b>Matériel ' + String(QQ).replace(/[^A-Za-z0-9]/g, '') + '</b><br>Propriété de <b>' + COMPANY.replace(/[<>&]/g, '') + '</b>.<br><span class="muted">Vous l’avez trouvé ? Merci de nous prévenir' + (PHONE ? ' : <a href="tel:' + PHONE.replace(/[^0-9+]/g, '') + '">' + PHONE.replace(/[<>&]/g, '') + '</a>' : '') + '.</span></div>';
+  useCss('css-e'); var QESP = null; try { QESP = localStorage.getItem('ip_esp'); } catch (x) {} qrNoteDraw(QQ, QESP);
 } else if (T) {
   useCss('css-r');
   api({ action: 'info', t: T }).then(function (j) { if (!j || !j.ok) throw new Error((j && j.error) || 'Erreur'); setBrand(j.company); runReply({ t: T, info: j.info, last: j.last, company: j.company || COMPANY }); }).catch(fail);
 } else if (E) {
-  useCss('css-r'); useCss('css-e'); document.getElementById('sub').textContent = 'MES BOOKINGS';
+  useCss('css-r'); useCss('css-e'); document.getElementById('sub').textContent = 'MES BOOKINGS'; try { localStorage.setItem('ip_esp', E); } catch (x) {}
   /* manifeste construit ici : l'icône de l'écran d'accueil rouvre CET espace (lien personnel), même sans mémoire partagée avec le navigateur */
   try { var base = location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, ''); var mf = { name: 'Mes bookings', short_name: 'Mes bookings', start_url: base + '?e=' + E, scope: base, display: 'standalone', background_color: '#0a1014', theme_color: '#0a1014', lang: 'fr', icons: [192, 512].map(function (z) { return { src: base + 'icon-' + z + '.png', sizes: z + 'x' + z, type: 'image/png' }; }) };
     var lm = document.createElement('link'); lm.rel = 'manifest'; lm.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(mf)); document.head.appendChild(lm);
