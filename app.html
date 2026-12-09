@@ -516,7 +516,7 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.19.3';
+const APP_VERSION = '4.19.4';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -6460,6 +6460,8 @@ async function syncCycle(manual) {
       break;
     }
     syncState.error = null; syncState.last = Date.now();
+    { const gap = cfg.lastOk ? Date.now() - cfg.lastOk : 0; cfg.lastOk = Date.now(); syncState.stale = false;
+      if (gap > 20 * 3600e3) { const d = Math.round(gap / 864e5); setTimeout(() => toast(`✔ Retour après ${d > 0 ? d + ' jour(s)' : 'une longue pause'} : les modifications des autres postes ont été récupérées${changed ? ' et fusionnées avec celles de ce PC' : ''}.`), 400); journalAdd({ kind: 'info', type: 'settings', ic: '☁', text: `Resynchronisation après ${d} jour(s) sans connexion` }); } }
     Store.saveNow();
     if (changed) refreshAfterRemote();
     if (syncState.leader && !syncState.wasLeader) { syncState.wasLeader = true; setTimeout(() => { syncReplies(false); scheduleCalSync(); }, 500); }
@@ -6479,6 +6481,13 @@ function startSync() {
   setInterval(() => { if (syncOn() && (document.visibilityState === 'visible' || Date.now() - (syncState.last || 0) > 60000)) syncCycle(false); if (syncState.renderLater && !editingNow()) refreshAfterRemote(); }, SYNC_EVERY);
   window.addEventListener('focus', () => { if (syncOn() && Date.now() - (syncState.last || 0) > 5000) syncCycle(false); });
   if (syncOn()) setTimeout(() => syncCycle(false), 800);
+}
+/* Ce PC est-il resté longtemps sans synchroniser (vacances, arrêt…) et pas encore rattrapé ? */
+function syncStaleHTML() {
+  if (!syncOn()) return ''; const cfg = syncCfg(); const last = cfg.lastOk || 0; if (!last || syncState.last) return '';
+  const gap = Date.now() - last; if (gap < 20 * 3600e3) return ''; const d = Math.max(1, Math.round(gap / 864e5));
+  return `<div class="alert ${syncState.error ? 'bad' : 'warn'}" style="margin-bottom:12px">${syncState.error ? `⚠ <b>Ce PC n'est pas à jour</b> : dernière synchronisation il y a ${d} jour(s), et la récupération échoue (${esc(syncState.error)}). <b>Évitez de modifier</b> tant que « ☁ Partagé » n'apparaît pas en bas à gauche (vérifiez la connexion internet ; si on vous le demande, installez la dernière version).`
+    : `☁ <b>Récupération des modifications des ${d} dernier(s) jour(s)…</b> Patientez quelques secondes avant de modifier.`}</div>`;
 }
 function syncBadge() {
   if (!syncOn()) return '';
@@ -8423,7 +8432,7 @@ function staleDevices() {
 }
 function staleBannerHTML() {
   const L = staleDevices(); if (!L.length) return '';
-  return L.map((x) => `<div class="alert bad">⚠ <b>Le PC de ${esc(x.name)}</b> ne s'est pas synchronisé depuis <b>${x.days} jour(s)</b>. S'il a été utilisé entre-temps, ses modifications ne sont pas partagées : sur ce PC, Comptes & partage → vérifiez le partage (au besoin « Rejoindre » puis « Fusionner »).
+  return L.map((x) => `<div class="alert" style="opacity:.9">💤 <b>Le PC de ${esc(x.name)}</b> ne s'est pas connecté depuis <b>${x.days} jour(s)</b>. Normal s'il est éteint (congés, arrêt…) : <b>rien à faire</b>, à son retour il récupère automatiquement tout ce qui a changé, et ce qu'il aurait modifié hors ligne est fusionné (rien n'est effacé).
     <button class="sm" data-act="staleHide" data-id="${esc(x.d)}" style="margin-left:8px">Ce poste n'est plus utilisé</button></div>`).join('');
 }
 setInterval(() => { try { trackDevices(); } catch (e) { /* */ } }, 60000);
@@ -21406,7 +21415,7 @@ function render() {
   });
   if (RV && ui.view === 'accounts') { const u = curUser(); $main().innerHTML = `<div class="page-head"><div><h1>👤 ${esc(u.name)}</h1><div class="sub">${ROLE_LABEL[userRole()]}</div></div></div><div class="card"><button data-act="logout">⏏ Se déconnecter</button> <button data-nav-go="${RV[0]}">${isCom() ? '📷 Galerie' : userRole() === 'stock' ? '📷 Scan' : '🧾 Factures'}</button></div>`; return; }
   const V = { home: vHome, catalog: vCatalog, stock: vStock, planning: vPlanning, projects: vProjects, project: vProject, screen: vScreen, settings: vSettings, team: vTeam, vehicles: vVehicles, scene: vScene, roadmap: vRoadmap, accounts: vAccounts, journal: vJournal, clients: vClients, quote: vQuote, quotes: vQuotes, company: vCompany, invoices: vInvoices, invoice: vInvoice, gallery: vGallery, tickets: vTickets, report: vReport, profit: vProfit, units: vUnits, scan: vScan, dashboard: vDashboard }[ui.view] || vHome;
-  $main().innerHTML = V();
+  $main().innerHTML = (typeof syncStaleHTML === 'function' ? syncStaleHTML() : '') + V();
   afterRender();
 }
 
