@@ -476,11 +476,40 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
 (function () {
   if (window.desktop || window.IP_WEB || location.protocol !== 'http:' || location.hostname !== '127.0.0.1') return;
   const MIRROR = 'impulsion-led-db-mirror';
-  const call = async (url, opt) => { const r = await fetch(url, opt); if (!r.ok) throw new Error('HTTP ' + r.status); return r; };
+  // Chaque appel a un délai maximum : un appel abandonné libère tout de suite sa connexion
+  // (le navigateur n'en ouvre que 6 vers le lanceur ; avant, des échanges Google lents les occupaient toutes
+  // et l'enregistrement restait bloqué sur « Enregistrement… »).
+  const call = async (url, opt, ms) => {
+    const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), ms || 30000);
+    try { const r = await fetch(url, Object.assign({}, opt, { signal: ac.signal })); if (!r.ok) throw new Error('HTTP ' + r.status); return r; }
+    catch (e) { if (e && e.name === 'AbortError') throw new Error('Délai dépassé (lanceur)'); throw e; }
+    finally { clearTimeout(tm); }
+  };
+  // au plus 2 échanges Google à la fois via le lanceur : il reste toujours de la place pour enregistrer
+  let busy = 0; const waiting = [];
+  const slot = () => new Promise((res) => { if (busy < 2) { busy++; res(); } else waiting.push(res); });
+  const free = () => { const n = waiting.shift(); if (n) n(); else busy--; };
+  const remoteCall = async (url, opt, ms) => { await slot(); try { return await (await call(url, opt, ms)).text(); } finally { free(); } };
   const mirror = (json) => { try { localStorage.setItem(MIRROR, json); } catch (e) { /* plein */ } };
   const ping = () => fetch('/api/ping', { method: 'POST', keepalive: true }).catch(() => {});
   setInterval(ping, 10000);
   document.addEventListener('visibilitychange', ping);
+  // v4.21.2 : les échanges avec Google passent d'abord directement par la fenêtre (rapide, sans PowerShell) ;
+  // si la fenêtre ne peut pas lire la réponse (page d'erreur Google, site sans CORS), on repasse par le lanceur.
+  const DIRECT_RE = /^https:\/\/(script\.google\.com\/macros\/s\/[\w-]+\/exec|[\w-]+\.github\.io\/|ntfy\.sh\/|data\.geopf\.fr\/|recherche-entreprises\.api\.gouv\.fr\/)/;
+  const noDirect = {}; const netLast = { path: '' };
+  const host = (u) => { try { return new URL(u).host; } catch (e) { return ''; } };
+  async function viaDirect(url, opt, viaLauncher) {
+    const h = host(url);
+    if (!DIRECT_RE.test(url) || noDirect[h]) { netLast.path = 'lanceur'; return viaLauncher(); }
+    netLast.path = 'direct';
+    let r;
+    try { r = await fetch(url, Object.assign({ redirect: 'follow', cache: 'no-store', credentials: 'omit' }, opt)); }
+    catch (e) { netLast.path = 'lanceur'; const t = await viaLauncher(); if (/^\s*[{[]/.test(t)) noDirect[h] = true; return t; }
+    if (!r.ok && r.status >= 500) return viaLauncher();
+    return r.text();
+  }
+  window.desktopNet = { mode: () => Object.keys(noDirect).length ? 'lanceur' : 'direct', last: () => netLast.path, queue: () => busy + waiting.length };
   window.desktop = {
     isDesktop: true, launcher: true,
     async load() {
@@ -492,7 +521,7 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
       } catch (e) { /* ignore */ }
       return r;
     },
-    async save(json) { mirror(json); const r = await (await call('/api/save', { method: 'POST', body: json, headers: { 'Content-Type': 'application/json' } })).json().catch(() => ({ ok: true })); return r && r.state ? r.state : 'ok'; },
+    async save(json) { mirror(json); const r = await (await call('/api/save', { method: 'POST', body: json, headers: { 'Content-Type': 'application/json' } }, 25000)).json().catch(() => ({ ok: true })); return r && r.state ? r.state : 'ok'; },
     async moveData(json) { return (await call('/api/movedata', { method: 'POST', body: json || '' })).json(); },
     saveSync(json) { mirror(json); if (json.length < 60000) fetch('/api/save', { method: 'POST', body: json, keepalive: true }).catch(() => {}); return true; },
     async backup(reason) { return (await (await call('/api/backup?reason=' + encodeURIComponent(reason || 'manuelle'), { method: 'POST' })).json()).path; },
@@ -501,8 +530,8 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
     async openFolder(which) { await call('/api/openfolder?which=' + (which || 'data'), { method: 'POST' }); },
     async chooseFolder() { return (await call('/api/choosefolder', { method: 'POST' })).json(); },
     async openExternal(url) { await call('/api/open', { method: 'POST', body: url }); return true; },
-    async remotePost(url, body) { return (await call('/api/remotepost?url=' + encodeURIComponent(url), { method: 'POST', body })).text(); },
-    async remoteGet(url) { return (await call('/api/remote', { method: 'POST', body: url })).text(); },
+    async remotePost(url, body) { return viaDirect(url, { method: 'POST', body, headers: { 'Content-Type': 'text/plain;charset=utf-8' } }, () => remoteCall('/api/remotepost?url=' + encodeURIComponent(url), { method: 'POST', body }, 250000)); },
+    async remoteGet(url) { return viaDirect(url, {}, () => remoteCall('/api/remote', { method: 'POST', body: url }, 100000)); },
     async github(o) { return (await call('/api/github', { method: 'POST', body: JSON.stringify(o) })).json(); },
     async selfZip() { return (await call('/api/selfzip', { method: 'POST' })).json(); },
     async update(url) { return (await call('/api/update', { method: 'POST', body: url })).json(); },
@@ -516,7 +545,7 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.21.1';
+const APP_VERSION = '4.21.3';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -2494,13 +2523,15 @@ const replyActions = {
     Store.db.settings.replyUrl = v; Store.save(); render(); await replyActions.replyTest();
   },
   async replyTest() {
+    const t0 = Date.now();
     try {
-      toast('Test de la connexion…'); const j = await withTimeout(remoteGet({ action: 'ping', key: ensureReplyKey() }), 25000);
+      toast('Test de la connexion…'); const j = await withTimeout(remoteGet({ action: 'ping', key: ensureReplyKey() }), 60000);
+      toast(`Google a répondu en ${((Date.now() - t0) / 1000).toFixed(1).replace('.', ',')} s${window.desktopNet ? ' (' + window.desktopNet.last() + ')' : ''}`);
       replyState.error = null; replyState.last = Date.now(); replyState.version = j.version || 1;
       if (replyState.version < 13) toast('Connexion OK, mais le script est une ancienne version : mettez-le à jour (voir l\'encadré) ⚠', 'warn');
       else { toast('Connexion OK ✔ Les réponses en 1 clic sont actives 🎉'); confetti(); }
     }
-    catch (e) { replyState.error = e.message; toast('Échec : ' + e.message, 'bad'); }
+    catch (e) { replyState.error = e.message + (window.desktopNet ? ` [${window.desktopNet.last()}, ${Math.round((Date.now() - t0) / 1000)} s]` : ''); toast('Échec : ' + replyState.error, 'bad'); }
     if (ui.view === 'team' && ui.teamTab === 'reponses') render(); else updateReplyBadge();
   },
   replySync() { syncReplies(true); }
@@ -6527,7 +6558,7 @@ function syncStaleHTML() {
 }
 function syncBadge() {
   if (!syncOn()) return '';
-  const st = syncState.error ? `<span style="color:#ff6b4a" title="${esc(syncState.error)}">⚠ Partage en pause</span>` : syncState.last ? `☁ Partagé · ${new Date(syncState.last).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : '☁ Connexion…';
+  const st = syncState.error ? `<span style="color:#ff6b4a" title="${esc(syncState.error)}">⚠ Partage en pause</span><div style="color:#ff9a85;white-space:normal;margin-top:2px">${esc(String(syncState.error).slice(0, 160))}</div>` : syncState.last ? `☁ Partagé · ${new Date(syncState.last).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : '☁ Connexion…';
   return `<div class="tiny muted" style="margin-top:4px">${st}${syncState.leader ? ' · <span title="Ce poste gère l\'agenda et les réponses automatiques">★</span>' : ''}</div>`;
 }
 
