@@ -543,6 +543,20 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
     async hasWhatsApp() { return (await (await call('/api/haswhatsapp')).json()).ok; }
   };
 })();
+/* v4.23.1 : si une mise à jour a été installée pendant que la fenêtre était ouverte (ou que l'ancien lanceur tournait encore),
+   on recharge une fois pour prendre les nouveaux fichiers */
+window.addEventListener('load', () => {
+  if (!window.desktop || location.protocol !== 'http:') return;
+  setTimeout(() => {
+    fetch('/api/version', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+      if (!j || !j.version || typeof APP_VERSION === 'undefined' || j.version === APP_VERSION) return;
+      let k = ''; try { k = sessionStorage.getItem('ip-reload-v') || ''; } catch (e) { /* */ }
+      if (k === j.version) return; try { sessionStorage.setItem('ip-reload-v', j.version); } catch (e) { /* */ }
+      if (typeof Store !== 'undefined' && Store.dirty && Store.flushSync) { try { Store.flushSync(); } catch (e) { /* */ } }
+      location.reload();
+    }).catch(() => {});
+  }, 1500);
+});
 
 ;
 /* js/core.js */
@@ -550,7 +564,7 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.22.0';
+const APP_VERSION = '4.23.1';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -4244,6 +4258,107 @@ function decoChange(t) {
   if (!t.dataset.dn || !ui.decoNew) return false; const d = ui.decoNew; const k = t.dataset.dn;
   if (k === 'title') d.title = t.value; else if (k === 'prod') d.prod = t.value; else d.blocks[+t.dataset.i][k] = k === 'name' ? t.value : num(t.value);
   if (k !== 'title' && k !== 'name') openModal(decoNewHTML()); return true;
+}
+
+/* =====================================================================
+   ÉCRAN AVEC PASSAGE (v4.23) — un mur LED percé d'un passage, avec un linteau en recul au-dessus
+   (effet arche), et éventuellement des retours sur les côtés du passage.
+   C'est un écran déstructuré : un seul pixel map (le contenu reste continu d'un bloc à l'autre),
+   chaque bloc a sa place réelle dans la scène 3D (le linteau est reculé et surélevé).
+   ===================================================================== */
+function apCalc(d) {
+  const pr = getProduct(d.prod) || {}; const w = num(pr.widthMm) || 500, h = num(pr.heightMm) || 500;
+  const C = Math.max(2, Math.round(num(d.W) * 1000 / w)), R = Math.max(1, Math.round(num(d.H) * 1000 / h));
+  const gc = Math.max(1, Math.min(C - 1, Math.round(num(d.gw) * 1000 / w)));
+  const lint = d.lint !== false; const pr0 = Math.max(1, Math.round(num(d.gh) * 1000 / h)); const pRows = lint ? Math.min(R - 1, pr0) : R;
+  let left = d.pos === 'left' ? Math.round(num(d.off) * 1000 / w) : Math.floor((C - gc) / 2); left = Math.max(0, Math.min(C - gc, left)); const right = C - gc - left;
+  const ov = lint ? Math.max(0, Math.min(Math.round(num(d.ov) * 1000 / w), 20)) : 0; const ovL = Math.min(ov, left), ovR = Math.min(ov, right);
+  const rec = Math.round(num(d.rec) * 1000); const rc = d.ret && lint && Math.abs(rec) >= w / 2 ? Math.max(1, Math.round(Math.abs(rec) / w)) : 0;
+  const warn = [];
+  if (lint && R - pr0 < 1) warn.push('Le passage est aussi haut que l\'écran : pas de place pour un linteau.');
+  if (Math.abs(gc * w - num(d.gw) * 1000) > 1) warn.push(`Passage arrondi à la dalle : ${fmt(gc * w / 1000, 2)} m.`);
+  if (lint && Math.abs(pRows * h - num(d.gh) * 1000) > 1) warn.push(`Hauteur libre arrondie à la dalle : ${fmt(pRows * h / 1000, 2)} m.`);
+  if (lint && pRows * h < 2000) warn.push('Hauteur libre < 2 m : attention au passage du public.');
+  if (lint && Math.abs(rec) < 100) warn.push('Recul très faible : le linteau touche presque le mur.');
+  return { w, h, C, R, gc, left, right, lint, pRows, lRows: R - pRows, ov, ovL, ovR, lCols: gc + ovL + ovR, rec, rc, warn, pxW: num(pr.pxW) || 128, pxH: num(pr.pxH) || 128,
+    panels: R * (left + right) + (lint ? (gc + ovL + ovR) * (R - pRows) : 0) + 2 * rc * R };
+}
+function apPreviewSVG(d) {
+  const c = apCalc(d); const { w, h, C, R } = c; const Wt = C * w, Ht = R * h; const k = 560 / Wt; const pad = 14;
+  const fw = Wt * k + pad * 2, fh = Ht * k; const top = 22; const depth = Math.max(Math.abs(c.rec), w) * k;
+  const H = top + fh + 46 + depth + 40; const X = (mm) => pad + mm * k; const Y = (mm) => top + fh - mm * k;
+  let s = `<svg viewBox="0 0 ${fw} ${H}" style="width:100%;max-width:640px;background:#0a1014;border-radius:10px">`;
+  s += `<text x="${pad}" y="15" fill="#8ba2ae" font-size="11">VUE DE FACE (public)</text><line x1="0" y1="${Y(0)}" x2="${fw}" y2="${Y(0)}" stroke="#2f4552"/>`;
+  const block = (x0, cols, z0, rows, col, op) => { let o = ''; for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) o += `<rect x="${X(x0 + i * w) + 0.4}" y="${Y(z0 + (j + 1) * h) + 0.4}" width="${w * k - 0.8}" height="${h * k - 0.8}" fill="${col}" opacity="${op || 1}"/>`; return o; };
+  if (c.lint) s += block((c.left - c.ovL) * w, c.lCols, c.pRows * h, c.lRows, '#7a58e6', 0.95);
+  s += block(0, c.left, 0, R, '#19a6cc') + block((c.left + c.gc) * w, c.right, 0, R, '#19a6cc');
+  const gx = X(c.left * w), gw = c.gc * w * k;
+  s += `<rect x="${gx}" y="${Y(c.pRows * h)}" width="${gw}" height="${c.pRows * h * k}" fill="none" stroke="#ffb547" stroke-dasharray="4 3"/>`;
+  s += `<text x="${gx + gw / 2}" y="${Y(c.pRows * h / 2)}" text-anchor="middle" fill="#ffb547" font-size="11">🚶 ${fmt(c.gc * w / 1000, 2)} × ${fmt(c.pRows * h / 1000, 2)} m</text>`;
+  // vue de dessus
+  const t0 = top + fh + 30; const yWall = t0 + (c.rec < 0 ? depth : 0) + 8; const yRec = yWall - c.rec * k;
+  s += `<text x="${pad}" y="${t0 - 6}" fill="#8ba2ae" font-size="11">VUE DE DESSUS</text>`;
+  if (c.left) s += `<rect x="${X(0)}" y="${yWall}" width="${c.left * w * k}" height="4" fill="#19a6cc"/>`;
+  if (c.right) s += `<rect x="${X((c.left + c.gc) * w)}" y="${yWall}" width="${c.right * w * k}" height="4" fill="#19a6cc"/>`;
+  if (c.lint) s += `<rect x="${X((c.left - c.ovL) * w)}" y="${yRec}" width="${c.lCols * w * k}" height="4" fill="#7a58e6"/>`;
+  if (c.rc) [c.left * w, (c.left + c.gc) * w].forEach((xx) => { s += `<rect x="${X(xx) - 2}" y="${Math.min(yWall, yRec) + 2}" width="4" height="${Math.abs(yRec - yWall)}" fill="#3ccf8e"/>`; });
+  s += `<text x="${fw / 2}" y="${Math.max(yWall, yRec) + 26}" text-anchor="middle" fill="#8ba2ae" font-size="10.5">public ↓ ${c.lint && c.rec ? `· linteau ${c.rec > 0 ? 'reculé' : 'avancé'} de ${fmt(Math.abs(c.rec) / 1000, 2)} m` : ''}</text>`;
+  return s + '</svg>';
+}
+function apNewHTML() {
+  const d = ui.apNew; const prods = projectDalles(curProject()); const c = apCalc(d); const pr = getProduct(d.prod) || {};
+  const f = (k, l, step, extra) => `<label class="f">${l}<input type="number" step="${step || 0.1}" min="0" data-ap="${k}" value="${num(d[k])}" ${extra || ''}></label>`;
+  return `<div id="apNew"><h2>🚪 Écran avec passage (arche)</h2>
+    <div class="small muted">Un mur LED percé d'un passage. Au-dessus du passage, un <b>linteau</b> en recul (ou en avant) crée l'effet d'arche. Le tout reste <b>un seul écran</b> pour le contenu : l'image est continue d'un bloc à l'autre.</div>
+    <div class="form" style="margin-top:12px"><label class="f">Nom<input data-ap="title" value="${esc(d.title)}"></label>
+      <label class="f">Dalle LED<select data-ap="prod">${prods.map((x) => `<option value="${x.id}" ${x.id === d.prod ? 'selected' : ''}>${esc(x.ref)} — ${num(x.widthMm)}×${num(x.heightMm)} mm</option>`).join('')}</select></label>
+      ${f('W', 'Largeur totale (m)')}${f('H', 'Hauteur (m)')}
+      ${f('gw', 'Largeur du passage (m)')}${f('gh', 'Hauteur libre du passage (m)', 0.1, d.lint === false ? 'disabled' : '')}
+      <label class="f">Position du passage<select data-ap="pos"><option value="center" ${d.pos !== 'left' ? 'selected' : ''}>Au milieu</option><option value="left" ${d.pos === 'left' ? 'selected' : ''}>À une distance du bord gauche…</option></select></label>
+      ${d.pos === 'left' ? f('off', 'Distance depuis le bord gauche (m)') : '<span></span>'}
+      <label class="f">Au-dessus du passage<select data-ap="lint"><option value="1" ${d.lint !== false ? 'selected' : ''}>Linteau LED (effet arche)</option><option value="0" ${d.lint === false ? 'selected' : ''}>Rien : ouvert sur toute la hauteur</option></select></label>
+      ${d.lint !== false ? f('rec', 'Recul du linteau (m) — négatif = en avant', 0.1, 'min="-10"') : '<span></span>'}
+      ${d.lint !== false ? f('ov', 'Débord du linteau de chaque côté (m)') : ''}
+      ${d.lint !== false ? `<label class="f" style="align-self:end"><span><input type="checkbox" data-ap="ret" ${d.ret ? 'checked' : ''}> Habiller les côtés du passage (retours LED entre le mur et le linteau)</span></label>` : ''}</div>
+    <div style="margin-top:12px">${apPreviewSVG(d)}</div>
+    <div class="small" style="margin-top:8px">Mur : <b>${c.C} × ${c.R} dalles</b> (${fmt(c.C * c.w / 1000, 2)} × ${fmt(c.R * c.h / 1000, 2)} m) · gauche ${c.left} col. · passage ${c.gc} col. · droite ${c.right} col.${c.lint ? ` · linteau ${c.lCols} × ${c.lRows}` : ''}${c.rc ? ` · retours 2 × ${c.rc} × ${c.R}` : ''} · <b>${c.panels} dalles</b>${pr.pxW ? ` · ${c.C * c.pxW} × ${c.R * c.pxH} px` : ''}</div>
+    ${c.warn.length ? `<div class="alert" style="margin-top:8px">${c.warn.map(esc).join('<br>')}</div>` : ''}
+    ${c.lint && c.ovL + c.ovR ? '<div class="tiny muted" style="margin-top:4px">Le débord du linteau est caché derrière le mur vu de face : il évite de voir un vide en biais.</div>' : ''}
+    <div class="modal-actions"><button data-act="closeModal">Annuler</button><button class="primary" data-act="apCreate">Créer l'écran</button></div></div>`;
+}
+Object.assign(decoActions, {
+  addPassage() {
+    const prods = projectDalles(curProject()); if (!prods.length) return customActions.cpNew({ dataset: { target: 'addPassage' } });
+    ui.apNew = { title: 'Mur avec passage', prod: prods[0].id, W: 18, H: 3.5, gw: 3, gh: 2.5, pos: 'center', off: 4, lint: true, rec: 1, ov: 0, ret: false };
+    openModal(apNewHTML()); document.getElementById('modal').classList.add('wide');
+  },
+  apCreate() {
+    const d = ui.apNew; const c = apCalc(d); if (c.lint && c.lRows < 1) return toast('Le passage est trop haut pour mettre un linteau', 'warn');
+    const p = curProject(); const s = newScreen(Store.db, d.prod); const { w, h } = c;
+    s.type = 'boarding'; s.deco = true; s.passage = { W: d.W, H: d.H, gw: d.gw, gh: d.gh, rec: d.rec, ov: d.ov, ret: !!d.ret, lint: c.lint }; s.name = d.title.trim() || 'Mur avec passage'; s.tilt = 0; s.zones = []; s.rows = c.R;
+    const Wt = c.C * w; const x0 = -Wt / 2; const zz = (name, count, rows, place) => { const z = { id: uid('zon'), name, count, rows, place }; s.zones.push(z); return z; };
+    const L = c.left ? zz('Mur gauche', c.left, c.R, { x: Math.round(x0 + c.left * w / 2), y: 0, z: 0, rot: 0 }) : null;
+    const T = c.lint ? zz('Linteau', c.lCols, c.lRows, { x: Math.round(x0 + (c.left - c.ovL) * w + c.lCols * w / 2), y: -c.rec, z: c.pRows * h, rot: 0 }) : null;
+    const Rr = c.right ? zz('Mur droit', c.right, c.R, { x: Math.round(x0 + (c.left + c.gc) * w + c.right * w / 2), y: 0, z: 0, rot: 0 }) : null;
+    const rets = [];
+    if (c.rc) { const ym = Math.round(-c.rec / 2); rets.push(zz('Retour gauche', c.rc, c.R, { x: Math.round(x0 + c.left * w), y: ym, z: 0, rot: c.rec > 0 ? -90 : 90 })); rets.push(zz('Retour droit', c.rc, c.R, { x: Math.round(x0 + (c.left + c.gc) * w), y: ym, z: 0, rot: c.rec > 0 ? 90 : -90 })); }
+    ['elec', 'data'].forEach((k) => Object.assign(s[k], { orient: 'h', pattern: 'snake', start: 'BL', strategy: 'balanced', joinZones: k === 'data' }));
+    boardReset(s); p.screens.push(s);
+    // pixel map : chaque bloc à sa place réelle vue de face → contenu continu sur tout le mur
+    s.pixmap.board = 'map'; const m = boardMapCfg(s); const pw = c.pxW, ph = c.pxH;
+    m.size = 'custom'; m.w = Math.min(16384, c.C * pw + (rets.length ? 0 : 0)); m.h = Math.min(16384, c.R * ph + (rets.length ? c.R * ph : 0));
+    const at = (z, x, y) => { const it = m.items.find((q) => q.zid === z.id); if (it) { it.place = 'free'; it.x = x; it.y = y; it.out = 1; } };
+    if (L) at(L, 0, 0); if (T) at(T, (c.left - c.ovL) * pw, 0); if (Rr) at(Rr, (c.left + c.gc) * pw, 0);
+    rets.forEach((z, i) => at(z, i * (c.rc * pw + pw), c.R * ph));
+    Store.save(); closeModal(); go('screen', { screenId: s.id, tab: 'config' });
+    toast(`Mur avec passage créé : ${s.zones.length} blocs, ${panelCount(s)} dalles`);
+  }
+});
+function apChange(t) {
+  if (!t.dataset.ap || !ui.apNew) return false; const d = ui.apNew; const k = t.dataset.ap;
+  if (k === 'title') { d.title = t.value; return true; }
+  if (k === 'prod' || k === 'pos') d[k] = t.value; else if (k === 'lint') d.lint = t.value === '1'; else if (k === 'ret') d.ret = t.checked; else d[k] = k === 'rec' ? num(t.value) : Math.max(0, num(t.value));
+  openModal(apNewHTML()); document.getElementById('modal').classList.add('wide'); return true;
 }
 
 ;
@@ -11834,7 +11949,7 @@ function vProject() {
     : p.start ? `<div class="alert ok">✔ Tout le matériel est disponible sur la période.</div>` : `<div class="alert">Renseignez les dates de sortie et de retour pour vérifier le stock.</div>`}
   ${projectBizHTML(p)}${projectInvoicesHTML(p)}${projectPhotosHTML(p)}${subletsHTML(p)}
   <div class="row" style="justify-content:space-between;margin:22px 0 12px"><h2 style="margin:0">Écrans</h2>${p.screens.length > 1 ? '<button class="sm" data-act="openScene" style="margin-left:12px">🎬 Vue 3D de l\'ensemble</button>' : ''}
-    <div class="row">${dalleProducts.length ? '' : '<span class="small muted">Ajoutez d\'abord une dalle au catalogue, ou cochez « Projet de vente / étude » pour utiliser une dalle hors catalogue.</span>'}<button data-act="addBoarding" ${dalleProducts.length ? '' : 'disabled'} title="Panneaux LED bord terrain répartis en zones">＋ Boarding</button><button data-act="addDeco" ${dalleProducts.length ? '' : 'disabled'} title="Main stage + totems… gérés comme un seul écran dans le mapping">＋ Écran déstructuré</button><button data-act="addArch" ${dalleProducts.length ? '' : 'disabled'}>＋ Arche</button><button class="primary" data-act="addScreen" ${dalleProducts.length ? '' : 'disabled'}>＋ Ajouter un écran</button></div></div>
+    <div class="row">${dalleProducts.length ? '' : '<span class="small muted">Ajoutez d\'abord une dalle au catalogue, ou cochez « Projet de vente / étude » pour utiliser une dalle hors catalogue.</span>'}<button data-act="addBoarding" ${dalleProducts.length ? '' : 'disabled'} title="Panneaux LED bord terrain répartis en zones">＋ Boarding</button><button data-act="addDeco" ${dalleProducts.length ? '' : 'disabled'} title="Main stage + totems… gérés comme un seul écran dans le mapping">＋ Écran déstructuré</button><button data-act="addArch" ${dalleProducts.length ? '' : 'disabled'}>＋ Arche</button><button data-act="addPassage" ${dalleProducts.length ? '' : 'disabled'} title="Mur LED percé d'un passage, linteau en recul (effet arche)">＋ Mur avec passage</button><button class="primary" data-act="addScreen" ${dalleProducts.length ? '' : 'disabled'}>＋ Ajouter un écran</button></div></div>
   ${p.screens.length ? `<div class="grid g4">${p.screens.map((s) => { const g = screenGeometry(s); const prod = getProduct(s.productId);
     return `<div class="card screen-card" data-act="openScreen" data-id="${s.id}"><div class="thumb">${thumbSVG(s)}</div>
      <div class="row" style="justify-content:space-between"><b>${esc(s.name)}</b><span class="small muted">${isBoard(s) ? `${panelCount(s)} pan. · ${s.zones.length} ${zTerm(s).many}` : `${s.cols}×${s.rows}`}</span></div>
@@ -12371,6 +12486,7 @@ function bindEvents() {
     if (octoChange(t)) return;
     if (sceneChange(t)) return;
     if (decoChange(t)) return;
+    if (apChange(t)) return;
     if (archChange(t)) return;
     if (venueChange(t)) return;
     if (customChange(t)) return;
