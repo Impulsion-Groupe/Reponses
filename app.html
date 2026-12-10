@@ -414,6 +414,10 @@ body.role-stock #nav a:not([data-nav="scan"]):not([data-nav="units"]):not([data-
 
 #modal.wide .modal-card{width:min(1280px,100%)}
 
+/* ---- Factures reçues (v4.22) ---- */
+#nav .nav-badge{margin-left:auto;background:var(--warn);color:#1a0f00;border-radius:10px;font-size:10.5px;font-weight:700;padding:1px 7px}
+#nav .nav-badge:empty{display:none}
+
 </style>
 </head>
 <body>
@@ -435,6 +439,7 @@ body.role-stock #nav a:not([data-nav="scan"]):not([data-nav="units"]):not([data-
         <a data-nav="projects"><span class="ic">🎬</span>Projets</a>
         <a data-nav="quotes"><span class="ic">💶</span>Devis</a>
         <a data-nav="invoices"><span class="ic">📄</span>Factures</a>
+        <a data-nav="recus"><span class="ic">📥</span>Factures reçues <span class="nav-badge" id="rcBadge"></span></a>
         <a data-nav="clients"><span class="ic">📇</span>Clients</a>
         <a data-nav="profit"><span class="ic">💹</span>Rentabilité</a>
       </div>
@@ -545,7 +550,7 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.21.3';
+const APP_VERSION = '4.22.0';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -2371,7 +2376,7 @@ async function remoteGet(params) {
   if (window.desktop && window.desktop.remoteGet) txt = await window.desktop.remoteGet(url);
   else txt = await (await fetch(url, { redirect: 'follow' })).text();
   let j; try { j = JSON.parse(txt); } catch (e) {
-    if (/Authorization is required|autorisation est requise|Autorisation requise|requires authorization|needs authorization|Vous devez disposer d'une autorisation/i.test(txt)) throw new Error('Google demande une autorisation : dans l\'éditeur Apps Script, choisissez la fonction « autoriserAgenda », cliquez ▶ Exécuter et acceptez (Paramètres avancés → Accéder), puis Déployer → Gérer les déploiements → ✏️ → Nouvelle version.');
+    if (/Authorization is required|autorisation est requise|Autorisation requise|requires authorization|needs authorization|Vous devez disposer d'une autorisation/i.test(txt)) throw new Error('Google demande une autorisation : dans l\'éditeur Apps Script, choisissez la fonction « autoriserTout », cliquez ▶ Exécuter et acceptez (Paramètres avancés → Accéder), puis Déployer → Gérer les déploiements → ✏️ → Nouvelle version.');
     if (/doGet|introuvable|not found/i.test(txt)) throw new Error('« Fonction de script introuvable » : la version publiée du script ne contient pas le code. Voir l\'encadré d\'aide ci-dessous.');
     if (/accounts\.google\.com|ServiceLogin|signin/i.test(txt)) throw new Error('Google demande une connexion : le déploiement doit être « Qui a accès : Tout le monde ».');
     throw new Error('Réponse inattendue du script (vérifiez le déploiement « Tout le monde »)');
@@ -5420,7 +5425,7 @@ async function remotePost(obj) {
   if (window.desktop && window.desktop.remotePost) txt = await window.desktop.remotePost(url, body);
   else txt = await (await fetch(url, { method: 'POST', body, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow' })).text();
   let j; try { j = JSON.parse(txt); } catch (e) {
-    if (/Authorization is required|autorisation est requise|Autorisation requise|requires authorization|needs authorization|Vous devez disposer d'une autorisation/i.test(txt)) throw new Error('Google demande une autorisation : dans l\'éditeur Apps Script, choisissez la fonction « autoriserAgenda », cliquez ▶ Exécuter et acceptez (Paramètres avancés → Accéder), puis Déployer → Gérer les déploiements → ✏️ → Nouvelle version.');
+    if (/Authorization is required|autorisation est requise|Autorisation requise|requires authorization|needs authorization|Vous devez disposer d'une autorisation/i.test(txt)) throw new Error('Google demande une autorisation : dans l\'éditeur Apps Script, choisissez la fonction « autoriserTout », cliquez ▶ Exécuter et acceptez (Paramètres avancés → Accéder), puis Déployer → Gérer les déploiements → ✏️ → Nouvelle version.');
     if (/doPost|introuvable|not found/i.test(txt)) throw new Error('Le script Google doit être mis à jour (v3) pour publier les feuilles de route — Équipe → Réponses en 1 clic.');
     throw new Error('Réponse inattendue du script Google');
   }
@@ -6059,6 +6064,7 @@ const JOURNAL_TYPES = {
   invoices: { t: 'invoice', ic: '🧾', one: 'la facture', label: (x) => `${(typeof INV_KIND !== 'undefined' && INV_KIND[x.kind]) || 'Facture'} ${x.number || '(brouillon)'}` },
   tickets: { t: 'ticket', ic: '🧾', one: 'le ticket', label: (x) => `${x.label || 'Ticket'} ${x.ttc ? x.ttc + ' €' : ''}` },
   photos: { t: 'photo', ic: '📷', one: 'la photo', label: (x) => 'Photo ' + (x.cat || '') },
+  recus: { t: 'recu', ic: '📥', one: 'la facture reçue', label: (x) => `${(typeof rcWho === 'function' && rcWho(x)) || 'Document'} ${x.number || ''}`.trim() },
   units: { t: 'unit', ic: '🏷', one: 'l\'étiquette', label: (x) => x.code },
   clients: { t: 'client', ic: '📇', one: 'le client', label: (x) => x.company || x.contact }
 };
@@ -6427,7 +6433,7 @@ function pick3(bv, lv, rv, path) {
    Un poste resté sur d'anciennes données, une sauvegarde restaurée ou des données en ligne réinitialisées
    ne peuvent donc plus faire disparaître un élément : il est conservé et renvoyé.
    Tout élément retiré par la synchronisation part dans la corbeille de ce poste (Historique → Corbeille). */
-const SYNC_COLLS = ['projects', 'products', 'techs', 'vehicles', 'users', 'clients', 'invoices', 'photos', 'tickets', 'units'];
+const SYNC_COLLS = ['projects', 'products', 'techs', 'vehicles', 'users', 'clients', 'invoices', 'photos', 'tickets', 'units', 'recus'];
 const tombStamp = (e) => Date.parse((e && (e.revived || e.at)) || 0) || 0;
 function tombAdd(id, info) { const t = (Store.db.tomb = Store.db.tomb || {}); t[id] = Object.assign({ at: new Date().toISOString() }, info); }
 function tombRevive(id) { const t = (Store.db.tomb = Store.db.tomb || {}); if (t[id]) t[id].revived = new Date().toISOString(); }
@@ -7405,8 +7411,8 @@ const userRole = () => { const u = curUser(); return (u && u.role) || ''; };
 const isCompta = () => userRole() === 'compta';
 const isCom = () => userRole() === 'com';
 /* Accès restreints : vues autorisées par rôle (la 1re est la page d'accueil du rôle) */
-const ROLE_VIEWS = { compta: ['invoices', 'invoice', 'accounts'], com: ['gallery', 'accounts'], stock: ['scan', 'units', 'accounts'] };
-const ROLE_LABEL = { compta: 'Accès comptabilité : factures, paiements et relances', com: 'Accès communication : galerie photos des événements', stock: 'Accès magasin : scan du matériel' };
+const ROLE_VIEWS = { compta: ['invoices', 'invoice', 'recus', 'tickets', 'accounts'], com: ['gallery', 'accounts'], stock: ['scan', 'units', 'accounts'] };
+const ROLE_LABEL = { compta: 'Accès comptabilité : factures, factures reçues, tickets, paiements et relances', com: 'Accès communication : galerie photos des événements', stock: 'Accès magasin : scan du matériel' };
 const invTotals = (inv) => (inv.status === 'emise' && inv.totals ? inv.totals : quoteTotals(inv));
 const invPaid = (inv) => r2((inv.payments || []).reduce((a, x) => a + num(x.amount), 0));
 const invRest = (inv) => r2(invTotals(inv).ttc - invPaid(inv));
@@ -8114,13 +8120,14 @@ async function upPull(manual) {
   if (!upReady() || upState.busy) { if (manual && !upReady()) toast(UP_NEED, 'warn'); return 0; }
   upState.busy = true; let n = 0;
   try {
-    const st = Store.db.settings; const j = await withTimeout(remoteGet({ action: 'uplist', key: ensureReplyKey(), since: st.upSince || 0 }), 30000); const seen = new Set([...photos(), ...tickets(), ...qrReports()].map((x) => x.id)); const msgs = {};
+    const st = Store.db.settings; const j = await withTimeout(remoteGet({ action: 'uplist', key: ensureReplyKey(), since: st.upSince || 0 }), 30000); const seen = new Set([...photos(), ...tickets(), ...qrReports(), ...(typeof recus === 'function' ? recus() : [])].map((x) => x.id)); const msgs = {};
     (j.rows || []).sort((a, b) => a.at - b.at).forEach((r) => {
       st.upSince = Math.max(st.upSince || 0, r.at); if (seen.has(r.id)) return; const t = Store.db.techs.find((x) => x.espace && x.espace === r.e); const by = t ? techName(t) : r.tech;
       if (r.kind === 'note') { const code = String(r.label || '').toUpperCase(); const u = unitByCode(code) || units().find((x) => String(x.code).toUpperCase() === code);
         qrReports().unshift({ id: r.id, at: new Date(r.at).toISOString(), code, unitId: u ? u.id : '', cat: QR_CATS[r.cat] ? r.cat : 'autre', note: r.note || '', fileId: r.fileId || '', by, techId: t ? t.id : '', done: false });
         if (u) { if (r.cat === 'panne' && !UNIT_BROKEN.includes(u.status)) unitEvent(u, 'panne', { note: r.note || 'Signalé par QR code', by }); else unitEvent(u, 'note', { note: `${(QR_CATS[r.cat] || QR_CATS.autre).l} : ${r.note || ''}`, by }); if (u.history[0]) u.history[0].via = 'qr'; }
         journalAdd({ kind: 'info', type: 'project', ic: '📝', ref: '', text: `${by} a signalé « ${(QR_CATS[r.cat] || QR_CATS.autre).l} » sur ${code}${r.note ? ' : ' + r.note : ''}` }); n++; return; }
+      if (r.kind === 'facture') { if (typeof rcFromTech === 'function' && rcFromTech(r, t, by)) { const p0 = getProject(r.pid); const txt = `${by} a déposé sa facture${r.label ? ' n° ' + r.label : ''} (${eur(num(r.amount))})${p0 ? ' — ' + p0.name : ''}`; journalAdd({ kind: 'info', type: 'recu', ic: '📥', ref: '', text: txt }); toast('📥 ' + txt); n++; } return; }
       if (r.kind === 'photo') photos().push({ id: r.id, projectId: r.pid, fileId: r.fileId, cat: PHOTO_CATS[r.cat] ? r.cat : 'autre', by, techId: t ? t.id : '', at: new Date(r.at).toISOString(), src: 'tech' });
       else { const ttc = num(r.amount); const vat = r.vat === 'mixte' ? 'mixte' : num(r.vat); const vatAmt = vat === 'mixte' ? num(r.vatAmt) : null; tickets().push({ country: TVA_PAYS[r.country] ? r.country : 'FR', cur: r.cur || 'EUR', amtCur: r.amtCur ? num(r.amtCur) : null, vatAmt, id: r.id, projectId: r.pid, date: r.date || todayISO(), cat: TICKET_CATS[r.cat] ? r.cat : 'autre', label: r.note || (TICKET_CATS[r.cat] || {}).l || 'Ticket', ttc, vat, ht: vat === 'mixte' ? r2(ttc - vatAmt) : r2(ttc / (1 + vat / 100)), payer: r.payer === 'societe' ? 'societe' : 'tech', by, techId: t ? t.id : '', fileId: r.fileId, fileType: /\.pdf$/i.test(r.name || '') ? 'pdf' : 'img', sha256: r.sha256 || '', stamp: r.stamp || '', pages: r.pages || 0, just: r.sha256 ? 'scan' : '', status: 'a_verifier', note: r.note || '', at: new Date(r.at).toISOString(), src: 'tech' }); }
       const p = getProject(r.pid); const k = `${by}|${r.kind}|${p ? p.name : ''}`; msgs[k] = (msgs[k] || 0) + 1; n++;
@@ -8368,6 +8375,202 @@ function photosChange(t) {
 }
 
 ;
+/* js/recus.js */
+/* =====================================================================
+   FACTURES REÇUES — fournisseurs et techniciens (v4.22)
+   Arrivent toutes seules : boîte mail gestion@… relevée par le script Google (v32),
+   factures déposées par les techniciens depuis leur espace, ou import manuel (PDF / photo).
+   ===================================================================== */
+const RECU_KINDS = { fournisseur: { l: 'Fournisseur', ic: '🏭' }, technicien: { l: 'Technicien', ic: '👷' }, ticket: { l: 'Ticket / note de frais', ic: '🧾' }, autre: { l: 'Autre document', ic: '📎' } };
+const RECU_ST = { a_traiter: { l: 'À classer', c: '#ff9f1c' }, a_payer: { l: 'À payer', c: '#19a6cc' }, payee: { l: 'Payée', c: '#3ccf8e' }, ignore: { l: 'Ignoré', c: '#5d7581' } };
+const RECU_SRC = { mail: '📧 mail', tech: '👷 espace tech', import: '📎 import' };
+const recus = () => (Store.db.recus = Store.db.recus || []);
+const boxReady = () => replyActive() && (replyState.version || 0) >= 32;
+const BOX_NEED = 'Mettez le script Google en v32 (Équipe → Réponses en 1 clic → copier le code, coller, Ctrl+S, exécuter « activerBoiteMail », puis Déployer → Gérer les déploiements → Nouvelle version).';
+const rcHT = (x) => (x.ht != null && x.ht !== '' ? num(x.ht) : r2(num(x.ttc) / (1 + num(x.vat == null ? 20 : x.vat) / 100)));
+const rcWho = (x) => (x.kind === 'technicien' && x.techId && getTech(x.techId) ? techName(getTech(x.techId)) : x.supplier || x.fromName || x.from || '—');
+const rcLate = (x) => x.status === 'a_payer' && x.due && x.due < todayISO();
+const rcTag = (x) => { const s = rcLate(x) ? { l: 'En retard', c: '#ff5d6c' } : RECU_ST[x.status] || RECU_ST.a_traiter; return `<span class="tag" style="background:${s.c}22;color:${s.c};border-color:${s.c}66">${s.l}</span>`; };
+const rcFileUrl = (x) => (x.fileId ? driveView(x.fileId) : '');
+
+/* devine le type et l'émetteur d'après ce qu'on a déjà classé */
+function rcGuess(x) {
+  const em = String(x.from || '').toLowerCase();
+  const t = em && Store.db.techs.find((y) => String(y.email || '').trim().toLowerCase() === em);
+  if (t) { x.kind = 'technicien'; x.techId = t.id; return x; }
+  const prev = em && recus().find((y) => y.id !== x.id && String(y.from || '').toLowerCase() === em && y.kind && y.status !== 'a_traiter');
+  if (prev) { x.kind = prev.kind; if (prev.supplier) x.supplier = prev.supplier; if (prev.techId) x.techId = prev.techId; if (prev.vat != null) x.vat = prev.vat; if (prev.payDays) x.payDays = prev.payDays; }
+  else if (!x.supplier && x.fromName) x.supplier = x.fromName;
+  return x;
+}
+
+/* ---------- Relève (poste principal) ---------- */
+const boxState = { busy: false, last: 0, error: null, box: null };
+async function boxPull(manual) {
+  if (!boxReady()) { if (manual) toast(BOX_NEED, 'warn'); return 0; }
+  if (boxState.busy || (!manual && !isAutoLeader())) return 0;
+  boxState.busy = true; let n = 0;
+  try {
+    if (manual) { try { const r = await withTimeout(remotePost({ action: 'boxnow', key: ensureReplyKey() }), 300000); boxState.box = r.box; } catch (e) { boxState.error = e.message; toast('Relève de la boîte : ' + e.message, 'bad'); } }
+    const st = Store.db.settings; const j = await withTimeout(remoteGet({ action: 'boxlist', key: ensureReplyKey(), since: st.boxSince || 0 }), 45000);
+    boxState.box = j.box || boxState.box; boxState.last = Date.now(); if (!manual) boxState.error = null;
+    const seen = new Set(recus().map((x) => x.id)); const shas = new Set(recus().map((x) => x.sha256).filter(Boolean));
+    (j.rows || []).sort((a, b) => a.at - b.at).forEach((r) => {
+      st.boxSince = Math.max(st.boxSince || 0, r.at); if (seen.has(r.id) || (r.sha256 && shas.has(r.sha256))) return;
+      const x = rcGuess({ id: r.id, src: 'mail', at: new Date(r.at).toISOString(), from: r.from, fromName: r.fromName, subject: r.subject, fileId: r.fileId, name: r.name, mime: r.mime, size: r.size, sha256: r.sha256, mailAt: r.mailAt, status: 'a_traiter', kind: '', date: (r.mailAt || '').slice(0, 10) || todayISO() });
+      recus().unshift(x); shas.add(r.sha256); n++;
+    });
+    if (n) { journalAdd({ kind: 'info', type: 'recu', ic: '📥', ref: '', text: `${n} document(s) reçu(s) par mail` }); toast(`📥 ${n} facture(s) / document(s) reçu(s) par mail`); Store.save(); if (!editingNow()) { const y = $main().scrollTop; render(); $main().scrollTop = y; } }
+    else if (manual) { toast('Rien de nouveau dans la boîte'); if (ui.view === 'recus') render(); }
+  } catch (e) { boxState.error = e.message; if (manual) toast(e.message, 'bad'); } finally { boxState.busy = false; }
+  return n;
+}
+setTimeout(() => { boxPull().catch(() => {}); setInterval(() => boxPull().catch(() => {}), 5 * 60000); }, 40000);
+
+/* facture déposée par un technicien depuis son espace (via upPull) */
+function rcFromTech(r, t, by) {
+  if (recus().some((x) => x.id === r.id)) return false;
+  recus().unshift({ id: r.id, src: 'tech', at: new Date(r.at).toISOString(), kind: 'technicien', techId: t ? t.id : '', supplier: t ? '' : by, fromName: by, from: t ? t.email || '' : '', subject: r.note || '', fileId: r.fileId, name: r.name, mime: 'application/pdf', sha256: r.sha256 || '', projectId: r.pid || '', number: r.label || '', date: r.date || todayISO(), ttc: num(r.amount), vat: r.vat === '' || r.vat == null ? 0 : num(r.vat), status: 'a_traiter' });
+  return true;
+}
+
+/* ---------- Import manuel ---------- */
+async function rcImport(files) {
+  if (!replyActive()) return toast('Activez d\'abord le relais Google (Équipe → Réponses en 1 clic) : les documents sont rangés dans votre Google Drive.', 'warn');
+  let n = 0;
+  for (const f of files) {
+    if (!/pdf|image/.test(f.type) && !/\.pdf$/i.test(f.name)) { toast(`${f.name} ignoré (PDF ou image uniquement)`, 'warn'); continue; }
+    if (f.size > 20e6) { toast(`${f.name} trop gros (20 Mo max)`, 'warn'); continue; }
+    toast(`Envoi ${n + 1}/${files.length} : ${f.name}…`);
+    const bytes = new Uint8Array(await f.arrayBuffer()); const sha = await DocScan.sha256(bytes);
+    if (recus().some((x) => x.sha256 === sha)) { toast(`${f.name} est déjà dans la liste`, 'warn'); continue; }
+    let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    const mime = f.type || 'application/pdf';
+    const j = await withTimeout(remotePost({ action: 'file', key: ensureReplyKey(), folder: 'recus', name: f.name, mime, b64: btoa(s), sha256: sha }), 180000);
+    if (!j || !j.ok) throw new Error((j && j.error) || 'Erreur');
+    const u = curUser();
+    recus().unshift({ id: uid('rc'), src: 'import', at: new Date().toISOString(), by: u ? u.name : '', fileId: j.id, name: f.name, mime, size: bytes.length, sha256: j.sha256 || sha, stamp: j.stamp || '', status: 'a_traiter', kind: '', date: todayISO() });
+    n++; Store.save();
+  }
+  return n;
+}
+
+/* ---------- Vue ---------- */
+function rcBoxCard() {
+  const b = boxState.box; const st = Store.db.settings;
+  if (!boxReady()) return `<div class="card" style="margin-bottom:14px"><b>📧 Réception automatique des factures par mail</b><div class="small muted" style="margin-top:6px">${esc(BOX_NEED)}</div>${rcHowTo()}</div>`;
+  const on = b ? b.on : null;
+  return `<div class="card" style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><div><b>📧 Boîte surveillée : ${esc((b && b.addr) || st.boxAddr || 'gestion@impulsion-groupe.com')}</b>
+    <div class="small muted">${on === null ? 'Statut inconnu (cliquez 🔄)' : on ? `✔ Relevée toutes les 10 min par Google, même PC éteints${b.last ? ' · dernière relève ' + new Date(b.last).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : ''}` : '⚠ Relève automatique non activée'}${b && b.err ? ` · <span style="color:var(--bad)">${esc(b.err)}</span>` : ''}${boxState.error ? ` · <span style="color:var(--bad)">${esc(boxState.error)}</span>` : ''}</div></div>
+    <div class="row"><button class="sm" data-act="rcBoxCfg">⚙ Adresse</button><button class="sm" data-act="rcHelp">❔ Mise en place</button></div></div></div>`;
+}
+function rcHowTo() {
+  return `<ol class="small" style="margin:10px 0 0;padding-left:18px;line-height:1.6">
+    <li>Équipe → Réponses en 1 clic → <b>Copier le code</b>, collez-le dans Apps Script, <b>Ctrl+S</b>.</li>
+    <li>Dans la liste des fonctions en haut, choisissez <b>activerBoiteMail</b> → ▶ <b>Exécuter</b> → acceptez l'accès à Gmail (Paramètres avancés → Accéder).</li>
+    <li><b>Déployer → Gérer les déploiements → ✏️ → Nouvelle version → Déployer</b> (à faire <u>après</u> l'étape 2).</li>
+    <li>Si <b>gestion@impulsion-groupe.com</b> n'est pas le compte Google du script : dans la messagerie de gestion@, créez un <b>transfert automatique</b> de tous les mails vers le compte Google du script. Le script ne garde que les mails adressés à gestion@ et leurs pièces jointes PDF / photos.</li></ol>`;
+}
+function vRecus() {
+  const fs = ui.rcSt || 'actifs'; const fk = ui.rcKind || 'all'; const fm = ui.rcMonth || 'all'; const q = normTxt(ui.rcQ || '');
+  const all = recus(); const months = [...new Set(all.map((x) => (x.date || x.at || '').slice(0, 7)).filter(Boolean))].sort().reverse();
+  const list = all.filter((x) => (fs === 'tous' || (fs === 'actifs' ? x.status !== 'ignore' : fs === 'retard' ? rcLate(x) : x.status === fs)) && (fk === 'all' || (fk === 'none' ? !x.kind : x.kind === fk)) && (fm === 'all' || (x.date || x.at || '').startsWith(fm))
+    && (!q || normTxt([rcWho(x), x.subject, x.name, x.number, x.from].join(' ')).includes(q)))
+    .sort((a, b) => (a.status === 'a_traiter' ? 0 : 1) - (b.status === 'a_traiter' ? 0 : 1) || (b.date || b.at || '').localeCompare(a.date || a.at || ''));
+  const toPay = all.filter((x) => x.status === 'a_payer'); const late = toPay.filter(rcLate); const todo = all.filter((x) => x.status === 'a_traiter');
+  const m0 = todayISO().slice(0, 7); const paidM = all.filter((x) => x.status === 'payee' && (x.paidAt || '').startsWith(m0));
+  const projs = Store.db.projects.slice().sort((a, b) => (b.start || '').localeCompare(a.start || ''));
+  return `<div class="page-head"><div><h1>📥 Factures reçues</h1><div class="sub">Fournisseurs et techniciens — arrivées par mail (gestion@), déposées par les techniciens, ou importées</div></div>
+    <div class="row"><button data-act="rcPull" title="Relever la boîte mail maintenant">🔄 Relever</button><button data-act="rcCSV">⇩ CSV</button><label class="btn primary" style="cursor:pointer">📎 Importer des documents<input type="file" multiple accept="application/pdf,image/*" style="display:none" onchange="rcImportPicked(this)"></label></div></div>
+  ${rcBoxCard()}
+  <div class="grid g4" style="margin-bottom:14px">
+    <div class="card kpi"><div class="l">À classer</div><div class="v" style="font-size:24px;color:${todo.length ? 'var(--warn)' : 'inherit'}">${todo.length}</div></div>
+    <div class="card kpi"><div class="l">À payer TTC</div><div class="v" style="font-size:24px">${eur(toPay.reduce((a, x) => a + num(x.ttc), 0))}</div><div class="small muted">${toPay.length} facture(s)</div></div>
+    <div class="card kpi"><div class="l">En retard</div><div class="v" style="font-size:24px;color:${late.length ? 'var(--bad)' : 'inherit'}">${eur(late.reduce((a, x) => a + num(x.ttc), 0))}</div><div class="small muted">${late.length} facture(s)</div></div>
+    <div class="card kpi"><div class="l">Payé ce mois</div><div class="v" style="font-size:24px">${eur(paidM.reduce((a, x) => a + num(x.ttc), 0))}</div></div></div>
+  <div class="row" style="margin-bottom:12px"><div class="seg">${[['actifs', 'Tout'], ['a_traiter', 'À classer'], ['a_payer', 'À payer'], ['retard', 'En retard'], ['payee', 'Payées'], ['ignore', 'Ignorés']].map(([k, l]) => `<button class="${fs === k ? 'on' : ''}" data-act="rcSt" data-v="${k}">${l}</button>`).join('')}</div>
+    <select data-ui-sel="rcKind"><option value="all">Tous types</option>${Object.entries(RECU_KINDS).filter(([k]) => k !== 'ticket').map(([k, c]) => `<option value="${k}" ${fk === k ? 'selected' : ''}>${c.ic} ${c.l}</option>`).join('')}<option value="none" ${fk === 'none' ? 'selected' : ''}>Non classés</option></select>
+    <select data-ui-sel="rcMonth"><option value="all">Tous les mois</option>${months.map((m) => `<option value="${m}" ${fm === m ? 'selected' : ''}>${new Date(m + '-01T00:00:00').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</option>`).join('')}</select>
+    <input data-rcq placeholder="🔎 Fournisseur, n°, objet…" value="${esc(ui.rcQ || '')}" style="flex:1;min-width:160px"></div>
+  ${list.length ? `<div class="card flat"><table><tr><th></th><th>Reçu</th><th>Émetteur</th><th>Type</th><th>Projet</th><th>N° / date</th><th>Échéance</th><th class="num">TTC</th><th>Statut</th><th></th></tr>
+    ${list.map((x) => { const p = getProject(x.projectId); return `<tr class="click" data-act="rcEdit" data-id="${x.id}"><td>${x.fileId ? `<img src="${driveImg(x.fileId, 120)}" class="tk-th" onerror="this.style.display='none'">` : ''}</td>
+      <td class="small">${fmtDate((x.at || '').slice(0, 10))}<div class="tiny muted">${RECU_SRC[x.src] || ''}</div></td>
+      <td><b>${esc(rcWho(x))}</b><div class="tiny muted" style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.subject || x.name || '')}</div></td>
+      <td class="small">${x.kind ? `${RECU_KINDS[x.kind].ic} ${RECU_KINDS[x.kind].l}` : '<span class="muted">—</span>'}</td><td class="small">${p ? esc(p.name) : '<span class="muted">—</span>'}</td>
+      <td class="small">${esc(x.number || '')}<div class="tiny muted">${x.date ? fmtDate(x.date) : ''}</div></td><td class="small">${x.due ? fmtDate(x.due) : ''}</td>
+      <td class="num">${x.ttc ? eur(num(x.ttc)) : '<span class="muted">—</span>'}${x.ttc ? `<div class="tiny muted">${eur(rcHT(x))} HT</div>` : ''}</td><td>${rcTag(x)}${x.status === 'payee' && x.paidAt ? `<div class="tiny muted">le ${fmtDate(x.paidAt)}</div>` : ''}</td>
+      <td class="num" style="white-space:nowrap">${x.fileId ? `<a class="btn sm" href="${rcFileUrl(x)}" target="_blank" data-act="rcOpen" data-id="${x.id}" title="Ouvrir le document">📄</a>` : ''}${x.status === 'a_payer' ? `<button class="sm" data-act="rcPay" data-id="${x.id}" title="Marquer payée">✔ Payée</button>` : ''}</td></tr>`; }).join('')}</table></div>`
+    : `<div class="card empty"><div class="e">📥</div>Aucun document ici.<div class="small muted" style="margin-top:8px">Les factures envoyées à gestion@impulsion-groupe.com et celles déposées par les techniciens arrivent ici automatiquement.</div></div>`}`;
+}
+window.rcImportPicked = async (inp) => { const files = [...(inp.files || [])]; inp.value = ''; if (!files.length) return; try { const n = await rcImport(files); if (n) { toast(`✔ ${n} document(s) importé(s) — à classer`); ui.rcSt = 'a_traiter'; render(); } } catch (e) { toast('Import : ' + e.message, 'bad'); } };
+
+function rcFormHTML(x) {
+  const projs = Store.db.projects.slice().sort((a, b) => (b.start || '').localeCompare(a.start || ''));
+  const sup = [...new Set(recus().map((y) => y.supplier).filter(Boolean))].sort();
+  const techs = Store.db.techs.filter((t) => t.active !== false || t.id === x.techId).sort((a, b) => techName(a).localeCompare(techName(b)));
+  const k = x.kind || '';
+  return `<div style="display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px">
+    <div>${x.fileId ? `<iframe src="https://drive.google.com/file/d/${encodeURIComponent(x.fileId)}/preview" style="width:100%;height:72vh;border:1px solid var(--line2);border-radius:10px;background:#fff" allow="autoplay"></iframe><div class="row" style="margin-top:6px"><a class="btn sm" href="${rcFileUrl(x)}" target="_blank" data-act="rcOpen" data-id="${x.id}">↗ Ouvrir dans Drive</a><span class="tiny muted">${esc(x.name || '')}${x.size ? ' · ' + DocScan.fmtSize(x.size) : ''}${x.sha256 ? ' · empreinte ' + esc(x.sha256.slice(0, 12)) + '…' : ''}</span></div>` : '<div class="empty">Pas de fichier</div>'}</div>
+    <div><h2>📥 ${x.src === 'mail' ? 'Reçu par mail' : x.src === 'tech' ? 'Déposé par un technicien' : 'Document importé'}</h2>
+      ${x.src === 'mail' ? `<div class="small muted" style="margin-bottom:10px">De <b>${esc(x.fromName || '')}</b> &lt;${esc(x.from || '')}&gt;<br>Objet : ${esc(x.subject || '')}<br>Le ${x.mailAt ? new Date(x.mailAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : fmtDate((x.at || '').slice(0, 10))}</div>` : x.subject ? `<div class="small muted" style="margin-bottom:10px">« ${esc(x.subject)} »</div>` : ''}
+      <div class="form" style="grid-template-columns:1fr 1fr">
+        <label class="f span2">Type<select id="rcK" onchange="document.getElementById('rcSupW').style.display=this.value==='technicien'?'none':'';document.getElementById('rcTechW').style.display=this.value==='technicien'?'':'none';document.getElementById('rcTkH').style.display=this.value==='ticket'?'':'none'"><option value="">— Choisir —</option>${Object.entries(RECU_KINDS).map(([kk, c]) => `<option value="${kk}" ${k === kk ? 'selected' : ''}>${c.ic} ${c.l}</option>`).join('')}</select></label>
+        <div class="f span2 tiny" id="rcTkH" style="display:${k === 'ticket' ? '' : 'none'};color:var(--accent-hi)">À l'enregistrement, ce document devient un ticket (rubrique Tickets) avec ce justificatif.</div>
+        <label class="f span2" id="rcSupW" style="display:${k === 'technicien' ? 'none' : ''}">Fournisseur<input id="rcSup" list="rcSupL" value="${esc(x.supplier || '')}" placeholder="ex. Loxam, Total, Hôtel Ibis…"><datalist id="rcSupL">${sup.map((s) => `<option value="${esc(s)}">`).join('')}</datalist></label>
+        <label class="f span2" id="rcTechW" style="display:${k === 'technicien' ? '' : 'none'}">Technicien<select id="rcTech"><option value="">—</option>${techs.map((t) => `<option value="${t.id}" ${x.techId === t.id ? 'selected' : ''}>${esc(techName(t))}</option>`).join('')}</select></label>
+        <label class="f span2">Projet<select id="rcP"><option value="">— Aucun / frais généraux —</option>${projs.map((p) => `<option value="${p.id}" ${x.projectId === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+        <label class="f">N° de facture<input id="rcN" value="${esc(x.number || '')}"></label><label class="f">Date de la facture<input type="date" id="rcD" value="${esc(x.date || '')}"></label>
+        <label class="f">Montant TTC (€)<input type="number" step="any" id="rcT" value="${x.ttc != null && x.ttc !== '' ? num(x.ttc) : ''}"></label>
+        <label class="f">TVA<select id="rcV">${['20', '10', '5.5', '2.1', '0'].map((v) => `<option value="${v}" ${String(x.vat == null ? 20 : x.vat) === v ? 'selected' : ''}>${v.replace('.', ',')} %${v === '0' ? ' (auto-entrepreneur, étranger…)' : ''}</option>`).join('')}</select></label>
+        <label class="f">Échéance<input type="date" id="rcE" value="${esc(x.due || '')}"></label>
+        <label class="f">Statut<select id="rcS">${Object.entries(RECU_ST).map(([kk, s]) => `<option value="${kk}" ${(x.status === 'a_traiter' && (x.kind || x.ttc) ? 'a_payer' : x.status) === kk ? 'selected' : ''}>${s.l}</option>`).join('')}</select></label>
+        <label class="f">Payée le<input type="date" id="rcPd" value="${esc(x.paidAt || '')}"></label><label class="f">Moyen<input id="rcPm" value="${esc(x.payMethod || '')}" placeholder="Virement, CB…"></label>
+        <label class="f span2">Note<input id="rcNo" value="${esc(x.note || '')}"></label></div>
+      <div class="modal-actions"><button class="danger" data-act="rcDel" data-id="${x.id}" style="margin-right:auto">🗑</button><button data-act="closeModal">Annuler</button><button class="primary" data-act="rcSave" data-id="${x.id}">Enregistrer</button></div></div></div>`;
+}
+function rcCSV() {
+  const rows = [['Reçu le', 'Source', 'Type', 'Émetteur', 'N° facture', 'Date facture', 'Échéance', 'Projet', 'HT €', 'TVA %', 'TVA €', 'TTC €', 'Statut', 'Payée le', 'Moyen', 'Document', 'Empreinte SHA-256']];
+  recus().filter((x) => x.status !== 'ignore').forEach((x) => { const p = getProject(x.projectId); const ht = x.ttc ? rcHT(x) : ''; rows.push([(x.at || '').slice(0, 10), RECU_SRC[x.src] || '', x.kind ? RECU_KINDS[x.kind].l : '', rcWho(x), x.number || '', x.date || '', x.due || '', p ? p.name : '', ht, x.vat == null ? 20 : x.vat, x.ttc ? r2(num(x.ttc) - ht) : '', x.ttc || '', rcLate(x) ? 'En retard' : (RECU_ST[x.status] || {}).l, x.paidAt || '', x.payMethod || '', rcFileUrl(x), x.sha256 || '']); });
+  downloadCSV(rows, `factures-recues-${todayISO()}.csv`);
+}
+function downloadCSV(rows, name) {
+  const csv = '﻿' + rows.map((r) => r.map((v) => { v = String(v == null ? '' : v).replace('.', typeof v === 'number' ? ',' : '.'); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(';')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+
+const recuActions = {
+  rcPull() { boxPull(true); },
+  rcSt(el) { ui.rcSt = el.dataset.v; render(); },
+  rcCSV() { rcCSV(); },
+  rcHelp() { openModal(`<h2>📧 Recevoir les factures par mail</h2><div class="small">Toutes les factures envoyées à <b>gestion@impulsion-groupe.com</b> (fournisseurs, techniciens) arrivent ici toutes seules, avec le PDF d'origine rangé dans votre Google Drive (dossier « Impulsion – Factures reçues »). Google relève la boîte toutes les 10 minutes, même si tous les PC sont éteints.</div>${rcHowTo()}<div class="small muted" style="margin-top:10px">Les techniciens peuvent aussi déposer leur facture directement depuis leur espace (bouton « 🧾 Envoyer ma facture »).</div><div class="modal-actions"><button data-act="closeModal">Fermer</button></div>`); },
+  async rcBoxCfg() {
+    if (!boxReady()) return toast(BOX_NEED, 'warn');
+    const cur = (boxState.box && boxState.box.addr) || 'gestion@impulsion-groupe.com'; const a = prompt('Adresse de réception des factures :', cur); if (a === null) return;
+    try { const j = await withTimeout(remotePost({ action: 'boxcfg', key: ensureReplyKey(), addr: a.trim() }), 30000); boxState.box = j.box; Store.db.settings.boxAddr = a.trim(); Store.save(); toast('Adresse enregistrée ✔'); render(); } catch (e) { toast(e.message, 'bad'); }
+  },
+  rcOpen(el, e) { if (e) e.stopPropagation(); const x = recus().find((y) => y.id === el.dataset.id); if (x && x.fileId) { if (e) e.preventDefault(); openExternal(rcFileUrl(x)); } },
+  rcEdit(el) { const x = recus().find((y) => y.id === el.dataset.id); if (!x) return; openModal(rcFormHTML(x)); document.getElementById('modal').classList.add('wide'); },
+  rcPay(el, e) { if (e) e.stopPropagation(); const x = recus().find((y) => y.id === el.dataset.id); if (!x) return; x.status = 'payee'; x.paidAt = todayISO(); Store.save(); keepY3(); },
+  rcDel(el) { if (!confirm('Supprimer ce document de la liste ? (le fichier reste dans Google Drive)')) return; Store.db.recus = recus().filter((y) => y.id !== el.dataset.id); Store.save(); closeModal(); render(); },
+  rcSave(el) {
+    const x = recus().find((y) => y.id === el.dataset.id); if (!x) return; const v = (id) => document.getElementById(id).value;
+    x.kind = v('rcK'); x.supplier = v('rcSup').trim(); x.techId = x.kind === 'technicien' ? v('rcTech') : ''; x.projectId = v('rcP'); x.number = v('rcN').trim(); x.date = v('rcD'); x.ttc = v('rcT') === '' ? '' : num(v('rcT')); x.vat = num(v('rcV')); x.ht = null; x.due = v('rcE');
+    x.status = v('rcS'); x.paidAt = x.status === 'payee' ? v('rcPd') || x.paidAt || todayISO() : ''; x.payMethod = v('rcPm').trim(); x.note = v('rcNo').trim();
+    if (x.kind === 'ticket') {
+      if (!(num(x.ttc) > 0)) return toast('Indiquez le montant TTC du ticket', 'warn');
+      const vat = num(x.vat); tickets().push({ id: uid('tk'), projectId: x.projectId, date: x.date || todayISO(), cat: 'autre', label: x.supplier || x.subject || 'Ticket', ttc: num(x.ttc), vat, ht: r2(num(x.ttc) / (1 + vat / 100)), country: 'FR', cur: 'EUR', payer: 'societe', by: x.fromName || x.by || '', status: 'a_verifier', fileId: x.fileId, sha256: x.sha256 || '', at: new Date().toISOString(), src: 'recu' });
+      Store.db.recus = recus().filter((y) => y.id !== x.id); Store.save(); closeModal(); toast('🧾 Ticket créé (rubrique Tickets)'); return render();
+    }
+    if (x.status === 'a_traiter' && x.kind) x.status = 'a_payer';
+    Store.save(); closeModal(); render();
+  }
+};
+function recusChange(t) {
+  if (t.dataset.rcq !== undefined) { ui.rcQ = t.value; render(); const n = document.querySelector('[data-rcq]'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } return true; }
+  return false;
+}
+
+;
 /* js/spaces.js */
 /* =====================================================================
    ACCÈS SÉCURISÉS (compta, communication) — la personne n'a PAS l'application ni le code ILM1 :
@@ -8390,6 +8593,13 @@ function spaceData(u) {
         state: s, stateL: INV_ST[s].l, color: INV_ST[s].c, reminders: (x.reminders || []).length, remind: x.remind !== false, email: c.email || '', link: x.online && x.online.token ? docLink(x.online.token) : '',
         pays: (x.payments || []).map((y) => ({ date: y.date, amount: y.amount })) };
     });
+    // v4.22 : factures reçues (fournisseurs, techniciens) et tickets, avec le justificatif
+    if (typeof recus === 'function') d.recus = recus().filter((x) => x.status !== 'ignore' && x.fileId).sort((a, b) => (b.date || b.at || '').localeCompare(a.date || a.at || '')).slice(0, 600).map((x) => {
+      const p = getProject(x.projectId); return { id: x.id, kind: x.kind || '', kindL: x.kind ? RECU_KINDS[x.kind].l : 'À classer', who: rcWho(x), number: x.number || '', date: x.date || (x.at || '').slice(0, 10), due: x.due || '', project: p ? p.name : '',
+        ttc: x.ttc === '' || x.ttc == null ? null : num(x.ttc), ht: x.ttc ? rcHT(x) : null, vat: x.vat == null ? 20 : num(x.vat), state: rcLate(x) ? 'retard' : x.status, paidAt: x.paidAt || '', f: x.fileId, sha: x.sha256 || '', src: x.src || '' }; });
+    d.tickets = tickets().filter((x) => x.status !== 'refuse').sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 800).map((x) => {
+      const p = getProject(x.projectId); const c = TICKET_CATS[x.cat] || TICKET_CATS.autre; return { id: x.id, date: x.date, cat: c.ic + ' ' + c.l, label: x.label || '', project: p ? p.name : '', by: x.by || '', payer: x.payer || 'societe',
+        ttc: num(x.ttc), ht: tkHT(x), tva: tkVAT(x), vat: x.vat, country: tkCo(x), state: x.status || 'a_verifier', paidAt: x.paidAt || '', f: x.fileId || '', sha: x.sha256 || '' }; });
   }
   if (u.role === 'com') {
     const withPh = new Set(photos().map((x) => x.projectId)); const soon = addDays(todayISO(), -60);
@@ -8441,6 +8651,10 @@ async function spaceOpsPull() {
       st.spaceOpsSince = Math.max(st.spaceOpsSince || 0, o.at); if (st.spaceOpsDone.includes(o.id)) continue; st.spaceOpsDone = [...st.spaceOpsDone, o.id].slice(-300);
       if (o.op === 'scan') { const us = users().find((x) => x.space === o.s && x.role === 'stock'); const un = us && unitByCode(o.code); if (!un || !['out', 'in', 'panne'].includes(o.ev)) continue;
         if (o.ev === 'in' && un.status !== 'sorti') continue; unitEvent(un, o.ev, { projectId: o.ev === 'in' ? un.projectId : o.pid, note: o.note, by: us.name }); if (un.history && un.history[0]) un.history[0].via = 'space'; n++; continue; }
+      if (['rpay', 'runpay', 'tkrb', 'tkunrb'].includes(o.op)) { const uc = users().find((x) => x.space === o.s && x.role === 'compta'); if (!uc) continue; let tx = '';
+        if (o.op === 'rpay' || o.op === 'runpay') { const r = recus().find((x) => x.id === o.inv); if (!r) continue; if (o.op === 'rpay') { r.status = 'payee'; r.paidAt = o.date || todayISO(); if (o.method) r.payMethod = o.method; tx = 'a marqué payée'; } else { r.status = 'a_payer'; r.paidAt = ''; tx = 'a marqué non payée'; } tx += ` la facture reçue de ${rcWho(r)}${r.number ? ' n° ' + r.number : ''}`; }
+        else { const tk = tickets().find((x) => x.id === o.inv); if (!tk) continue; if (o.op === 'tkrb') { tk.status = 'rembourse'; tk.paidAt = o.date || todayISO(); tx = 'a marqué remboursé'; } else { tk.status = 'valide'; tk.paidAt = ''; tx = 'a annulé le remboursement du'; } tx += ` ticket « ${tk.label || ''} » (${eur(num(tk.ttc))})`; }
+        n++; journalAdd({ kind: 'info', type: 'recu', ic: '🧾', ref: '', text: `${uc.name} ${tx}` }); continue; }
       const u = users().find((x) => x.space === o.s && x.role === 'compta'); const inv = getInvoice(o.inv); if (!u || !inv || inv.status !== 'emise' || inv.kind === 'avoir') continue;
       inv.payments = inv.payments || []; let txt = '';
       if (o.op === 'pay' && invRest(inv) > 0.009) { inv.payments.push({ id: uid('pay'), date: todayISO(), amount: invRest(inv), method: inv.method || '', note: 'par ' + u.name, via: 'space' }); txt = 'a marqué payée'; }
@@ -8458,7 +8672,7 @@ setTimeout(() => { spaceOpsPull(); setInterval(spaceOpsPull, 2 * 60000); }, 3000
 function spaceModalHTML(u) {
   const ready = spaceReady() && (u.role !== 'stock' || (replyState.version || 0) >= 23);
   return `<h2>🔒 Accès sécurisé — ${esc(u.name)}</h2>
-    <div class="small">${u.role === 'stock' ? 'Il ne reçoit <b>que le matériel</b> : projets des 3 semaines autour d\'aujourd\'hui (nom, dates, lieu, quantités à charger) et étiquettes QR. Il scanne au téléphone la sortie, le retour et les pannes ; vous voyez tout dans « Matériel suivi ».' : u.role === 'compta' ? 'Il ne reçoit <b>que les factures</b> (numéro, projet, client, dates, conditions, HT/TTC, payé, échéance) : il peut marquer payé, saisir un paiement, relancer, couper les relances auto, ouvrir les PDF et exporter un CSV.' : 'Elle ne reçoit <b>que la galerie</b> : photos des événements avec dates, lieu, client et type. Elle peut télécharger, faire des liens de présentation et des PDF, et ajouter des photos.'}
+    <div class="small">${u.role === 'stock' ? 'Il ne reçoit <b>que le matériel</b> : projets des 3 semaines autour d\'aujourd\'hui (nom, dates, lieu, quantités à charger) et étiquettes QR. Il scanne au téléphone la sortie, le retour et les pannes ; vous voyez tout dans « Matériel suivi ».' : u.role === 'compta' ? 'Il ne reçoit <b>que les factures</b> (numéro, projet, client, dates, conditions, HT/TTC, payé, échéance) : il peut marquer payé, saisir un paiement, relancer, couper les relances auto, ouvrir les PDF et exporter un CSV. Il voit aussi les <b>factures reçues</b> (fournisseurs, techniciens) et les <b>tickets</b>, avec leurs justificatifs à télécharger, et peut les marquer payés / remboursés.' : 'Elle ne reçoit <b>que la galerie</b> : photos des événements avec dates, lieu, client et type. Elle peut télécharger, faire des liens de présentation et des PDF, et ajouter des photos.'}
     <br><br>Aucun prix d'achat, salaire, devis, stock ni donnée de l'équipe n'est envoyé sur son appareil. <b>Ne lui donnez pas</b> l'application complète ni le code ILM1.</div>
     ${!ready ? `<div class="alert" style="margin-top:12px">${u.role === 'stock' ? SPACE_NEED.replace('v22', 'v23') : SPACE_NEED}</div>` : u.space ? `<div class="row" style="margin-top:14px"><input value="${esc(spaceLink(u))}" readonly style="flex:1" onclick="this.select()"><button data-act="spaceCopy" data-id="${u.id}">📋 Copier</button></div>
       <div class="tiny muted" style="margin-top:6px">À ouvrir sur téléphone ou PC ; sur téléphone : « Ajouter à l'écran d'accueil ». Mis à jour automatiquement par le poste principal${spaceState.last ? ' (dernière publication ' + new Date(spaceState.last).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + ')' : ''}.${spaceState.error ? ` <span style="color:var(--bad)">⚠ ${esc(spaceState.error)}</span>` : ''}</div>` : ''}
@@ -11397,7 +11611,8 @@ function render() {
     const v = a.dataset.nav; a.classList.toggle('on', v === ui.view || (v === 'projects' && (ui.view === 'project' || ui.view === 'screen' || ui.view === 'scene' || ui.view === 'roadmap' || ui.view === 'report')) || (v === 'quotes' && ui.view === 'quote') || (v === 'invoices' && ui.view === 'invoice'));
   });
   if (RV && ui.view === 'accounts') { const u = curUser(); $main().innerHTML = `<div class="page-head"><div><h1>👤 ${esc(u.name)}</h1><div class="sub">${ROLE_LABEL[userRole()]}</div></div></div><div class="card"><button data-act="logout">⏏ Se déconnecter</button> <button data-nav-go="${RV[0]}">${isCom() ? '📷 Galerie' : userRole() === 'stock' ? '📷 Scan' : '🧾 Factures'}</button></div>`; return; }
-  const V = { home: vHome, catalog: vCatalog, stock: vStock, planning: vPlanning, projects: vProjects, project: vProject, screen: vScreen, settings: vSettings, team: vTeam, vehicles: vVehicles, scene: vScene, roadmap: vRoadmap, accounts: vAccounts, journal: vJournal, clients: vClients, quote: vQuote, quotes: vQuotes, company: vCompany, invoices: vInvoices, invoice: vInvoice, gallery: vGallery, tickets: vTickets, report: vReport, profit: vProfit, units: vUnits, scan: vScan, dashboard: vDashboard }[ui.view] || vHome;
+  { const rb = document.getElementById('rcBadge'); if (rb && typeof recus === 'function') { const n = recus().filter((x) => x.status === 'a_traiter').length; rb.textContent = n ? String(n) : ''; } }
+  const V = { home: vHome, catalog: vCatalog, stock: vStock, planning: vPlanning, projects: vProjects, project: vProject, screen: vScreen, settings: vSettings, team: vTeam, vehicles: vVehicles, scene: vScene, roadmap: vRoadmap, accounts: vAccounts, journal: vJournal, clients: vClients, quote: vQuote, quotes: vQuotes, company: vCompany, invoices: vInvoices, invoice: vInvoice, gallery: vGallery, tickets: vTickets, recus: vRecus, report: vReport, profit: vProfit, units: vUnits, scan: vScan, dashboard: vDashboard }[ui.view] || vHome;
   $main().innerHTML = (typeof syncStaleHTML === 'function' ? syncStaleHTML() : '') + V();
   afterRender();
 }
@@ -12122,7 +12337,7 @@ function exportPDF(p, screens) {
 
 /* =====================================================================
    ÉVÉNEMENTS GLOBAUX
-   ===================================================================== */Object.assign(actions, clientActions, devisActions, factureActions, photoActions, spaceActions, materielActions, dashActions, pushActions, { projNewClient() { readProjectModal(); ui.projDraft = ui.edit; clientActions.clientNew({ dataset: { back: 'project' } }); } }, teamActions, replyActions, sceneActions, octoActions, decorActions, powerActions, rentmanActions, boardActions, boardMapActions, visualsActions, decoActions, linkActions, archActions, venueActions, prodFileActions, customActions, espaceActions, journalRecoverActions, updateActions, { async moveDataLocal() { try { const r = await window.desktop.moveData(Store.serialize()); Store.path = r.path; Store.onedrive = false; document.getElementById('dataPath').textContent = r.path; closeModal(); await Store.saveNow(); render(); toast('Données déplacées sur ce PC ✔ ' + r.dir); } catch (e) { toast('Déplacement impossible : ' + e.message, 'bad'); } } }, roadmapActions, calActions, pagesActions, accountActions, syncActions);
+   ===================================================================== */Object.assign(actions, recuActions, clientActions, devisActions, factureActions, photoActions, spaceActions, materielActions, dashActions, pushActions, { projNewClient() { readProjectModal(); ui.projDraft = ui.edit; clientActions.clientNew({ dataset: { back: 'project' } }); } }, teamActions, replyActions, sceneActions, octoActions, decorActions, powerActions, rentmanActions, boardActions, boardMapActions, visualsActions, decoActions, linkActions, archActions, venueActions, prodFileActions, customActions, espaceActions, journalRecoverActions, updateActions, { async moveDataLocal() { try { const r = await window.desktop.moveData(Store.serialize()); Store.path = r.path; Store.onedrive = false; document.getElementById('dataPath').textContent = r.path; closeModal(); await Store.saveNow(); render(); toast('Données déplacées sur ce PC ✔ ' + r.dir); } catch (e) { toast('Déplacement impossible : ' + e.message, 'bad'); } } }, roadmapActions, calActions, pagesActions, accountActions, syncActions);
 
 function bindEvents() {
   document.addEventListener('click', (e) => {
@@ -12148,6 +12363,7 @@ function bindEvents() {
     if (devisChange(t)) return;
     if (facturesChange(t)) return;
     if (photosChange(t)) return;
+    if (recusChange(t)) return;
     if (materielChange(t)) return;
     if (dashChange(t)) return;
     if (teamChange(t)) return;
