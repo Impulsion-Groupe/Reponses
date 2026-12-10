@@ -473,16 +473,17 @@ var UP = { kind: '', pid: '', proj: '', cat: '', files: [], busy: false };
 var _espaceCard = espaceCard;
 espaceCard = function (it) {
   var h = _espaceCard(it); if (it.status !== 'valide' || !it.pid) return h;
-  var b = '<div class="e-btns"><a class="e-b" href="#" data-up="photo" data-pid="' + esc2(it.pid) + '" data-proj="' + esc2(it.project) + '">📷 Envoyer des photos</a><a class="e-b" href="#" data-up="ticket" data-pid="' + esc2(it.pid) + '" data-proj="' + esc2(it.project) + '">🧾 Ajouter un ticket</a></div>';
+  var b = '<div class="e-btns"><a class="e-b" href="#" data-up="photo" data-pid="' + esc2(it.pid) + '" data-proj="' + esc2(it.project) + '">📷 Envoyer des photos</a><a class="e-b" href="#" data-up="ticket" data-pid="' + esc2(it.pid) + '" data-proj="' + esc2(it.project) + '">🧾 Ajouter un ticket</a><a class="e-b" href="#" data-fc="1" data-pid="' + esc2(it.pid) + '" data-proj="' + esc2(it.project) + '">📄 Envoyer ma facture</a></div>';
   return h.replace(/<\/div>$/, b + '</div>');
 };
 var _runEspace = runEspace;
 runEspace = function (X) {
   _runEspace(X); var app = document.getElementById('app'); var bar = document.createElement('div');
-  bar.innerHTML = '<div class="e-btns" style="margin:0 0 12px"><a class="e-b" href="#" data-up="ticket" data-pid="" data-proj="">🧾 Ticket hors projet (frais du quotidien)</a></div>';
+  bar.innerHTML = '<div class="e-btns" style="margin:0 0 12px"><a class="e-b" href="#" data-up="ticket" data-pid="" data-proj="">🧾 Ticket hors projet (frais du quotidien)</a><a class="e-b" href="#" data-fc="1" data-pid="" data-proj="">📄 Envoyer ma facture</a></div>';
   var first = app.querySelector('.e-h'); if (first && first.nextSibling) app.insertBefore(bar, first.nextSibling); else app.appendChild(bar);
 };
 document.addEventListener('click', function (e) {
+  var fc = e.target.closest && e.target.closest('[data-fc]'); if (fc) { e.preventDefault(); fcOpen(fc.getAttribute('data-pid'), fc.getAttribute('data-proj')); return; }
   var a = e.target.closest && e.target.closest('[data-up]'); if (a) { e.preventDefault(); upOpen(a.getAttribute('data-up'), a.getAttribute('data-pid'), a.getAttribute('data-proj')); return; }
   var c = e.target.closest && e.target.closest('[data-upcat]'); if (c) { upKeep(); UP.cat = c.getAttribute('data-upcat'); if (UP.kind === 'ticket') UP.upVat = String(tvaDef(UP.co, UP.cat)); upDraw(true); }
   var co = e.target.closest && e.target.closest('[data-upco]'); if (co) { upKeep(); UP.co = co.getAttribute('data-upco'); UP.upVat = String(tvaDef(UP.co, UP.cat)); try { localStorage.setItem('ip_tk_co', UP.co); } catch (x) { /* */ } upDraw(true); }
@@ -578,6 +579,43 @@ function qrNoteDraw(code, esp) {
       .catch(function (e) { QRN.busy = false; qrNoteDraw(c, esp); var m = (e && e.message) || String(e); if (/Clé invalide|Action inconnue/.test(m)) m = 'le script Google de la société n’est pas à jour. Prévenez le bureau.'; alert('Pas envoyé : ' + m); });
   };
 }
+
+/* ---------- v4.22 : le technicien dépose sa facture (PDF de son logiciel, ou facture papier numérisée) ---------- */
+var FC = {};
+function fcOpen(pid, proj) { var t0 = new Date(); t0.setMinutes(t0.getMinutes() - t0.getTimezoneOffset()); FC = { pid: pid || '', proj: proj || '', file: null, scan: null, num: '', amt: '', vat: '0', date: t0.toISOString().slice(0, 10), note: '', busy: false, msg: '' }; fcDraw(); }
+function fcKeep() { ['fcNum', 'fcAmt', 'fcVat', 'fcDate', 'fcNote'].forEach(function (k) { var el = document.getElementById(k); if (el) FC[k.slice(2).toLowerCase()] = el.value; }); }
+function fcScan() { fcKeep(); var X = ESP && ESP.d || {}; DocScan.open({ title: 'Numériser la facture', author: X.name || '', company: (typeof COMPANY !== 'undefined' ? COMPANY : ''), docTitle: 'Facture ' + (X.name || '') + (FC.proj ? ' — ' + FC.proj : ''), subject: 'Facture technicien', onDone: function (r) { FC.scan = r; FC.file = null; fcDraw(); } }); }
+function fcDraw() {
+  var o = document.getElementById('upOv'); if (!o) { o = document.createElement('div'); o.id = 'upOv'; o.setAttribute('style', 'position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.7);overflow:auto;padding:14px'); document.body.appendChild(o); }
+  var inp = 'width:100%;box-sizing:border-box;background:#0c1418;border:1px solid #2f4552;color:#e9f0f3;border-radius:10px;padding:11px;font-size:16px;margin-top:4px';
+  var h = '<div class="e-card" style="max-width:520px;margin:10px auto;border-left-color:#19a6cc"><div class="e-t">📄 Ma facture</div><div class="e-l" style="color:#8ba2ae">' + (FC.proj ? esc2(FC.proj) : 'Toutes prestations / hors projet') + '</div>';
+  if (FC.msg) h += '<div class="e-ok">' + FC.msg + '</div>';
+  h += '<label class="e-b go" style="display:block;margin-top:12px;cursor:pointer;text-align:center">📎 ' + (FC.file ? 'PDF joint ✔ (changer)' : 'Joindre le PDF de ma facture') + '<input type="file" accept="application/pdf" id="fcFile" style="display:none"></label>';
+  h += '<button class="e-b" style="display:block;width:100%;margin-top:8px;cursor:pointer" onclick="fcScan()">📄 ' + (FC.scan ? 'Numériser à nouveau' : 'Facture papier ? La numériser') + '</button>';
+  if (FC.file) h += '<div class="e-l" style="color:#3ccf8e">✔ ' + esc2(FC.file.name) + ' (' + Math.round(FC.file.size / 1024) + ' Ko)</div>';
+  else if (FC.scan) h += '<div class="e-l" style="color:#3ccf8e">✔ Facture numérisée : PDF ' + FC.scan.pages + ' page(s)</div>';
+  else h += '<div class="e-l" style="color:#8ba2ae">Envoyez le PDF d’origine produit par votre logiciel de facturation (c’est lui qui fait foi).</div>';
+  h += '<div class="e-l">N° de facture *</div><input id="fcNum" style="' + inp + '" value="' + esc2(FC.num) + '" placeholder="ex. F2026-042">';
+  h += '<div class="e-l">Montant TTC (€) *</div><input id="fcAmt" type="text" inputmode="decimal" placeholder="0,00" style="' + inp + '" value="' + esc2(FC.amt) + '">';
+  h += '<div class="e-l">TVA</div><select id="fcVat" style="' + inp + '">' + [['0', 'Pas de TVA (auto-entrepreneur, art. 293 B)'], ['20', '20 %'], ['10', '10 %']].map(function (v) { return '<option value="' + v[0] + '"' + (FC.vat === v[0] ? ' selected' : '') + '>' + v[1] + '</option>'; }).join('') + '</select>';
+  h += '<div class="e-l">Date de la facture</div><input id="fcDate" type="date" style="' + inp + '" value="' + esc2(FC.date) + '">';
+  h += '<div class="e-l">Message (facultatif)</div><input id="fcNote" style="' + inp + '" value="' + esc2(FC.note) + '" placeholder="ex. inclut les 2 jours de montage">';
+  h += '<div class="e-btns"><button class="e-b go" onclick="fcSend()" ' + (FC.busy ? 'disabled' : '') + '>' + (FC.busy ? 'Envoi…' : 'Envoyer la facture') + '</button><button class="e-b" onclick="upClose()">Fermer</button></div></div>';
+  o.innerHTML = h;
+  document.getElementById('fcFile').onchange = function (ev) { fcKeep(); var f = (ev.target.files || [])[0]; if (!f) return; if (f.size > 15e6) { alert('Fichier trop gros (15 Mo max).'); return; } FC.file = f; FC.scan = null; fcDraw(); };
+}
+function fcSend() {
+  fcKeep(); var amt = Number(String(FC.amt || '').replace(',', '.'));
+  if (!FC.file && !FC.scan) { alert('Joignez le PDF de votre facture (ou numérisez-la).'); return; }
+  if (!String(FC.num || '').trim()) { alert('Indiquez le numéro de la facture.'); return; }
+  if (!(amt > 0)) { alert('Indiquez le montant TTC.'); return; }
+  FC.busy = true; fcDraw();
+  var read = FC.scan ? Promise.resolve({ b64: FC.scan.b64, sha: FC.scan.sha256 }) : new Promise(function (res, rej) { var fr = new FileReader(); fr.onerror = rej; fr.onload = function () { var bytes = new Uint8Array(fr.result); if (String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) !== '%PDF') { rej(new Error('ce fichier n’est pas un PDF')); return; } var s = ''; for (var i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); DocScan.sha256(bytes).then(function (h) { res({ b64: btoa(s), sha: h }); }, rej); }; fr.readAsArrayBuffer(FC.file); });
+  read.then(function (r) { return post({ action: 'techup', e: E, pid: FC.pid, kind: 'facture', cat: 'facture', mime: 'application/pdf', name: 'facture-' + String(FC.num).replace(/[^A-Za-z0-9_-]/g, '_') + '.pdf', b64: r.b64, sha256: r.sha, amount: amt, vat: FC.vat, date: FC.date, label: String(FC.num).trim().slice(0, 60), note: FC.note || '' }); })
+    .then(function (j) { if (!j || !j.ok) throw new Error((j && j.error) || 'Erreur'); var keep = { pid: FC.pid, proj: FC.proj }; fcOpen(keep.pid, keep.proj); FC.msg = '✔ Facture envoyée, merci ! Elle arrive directement dans la comptabilité.'; fcDraw(); })
+    .catch(function (e) { FC.busy = false; fcDraw(); var m = (e && e.message) || String(e); if (/Clé invalide|Action inconnue/i.test(m)) m = 'le script Google de la société n’est pas à jour. Prévenez le bureau.'; alert('Pas envoyée : ' + m); });
+}
+window.fcScan = fcScan; window.fcSend = fcSend;
 
 function runReply(D) {
 
@@ -896,7 +934,7 @@ window.print3 = print3; window.rep3 = rep3;
 window.addEventListener('resize', fit3); draw3();
 }
 function runSpace(X) {
- var app = document.getElementById('app'); var D = X.d; var S = { f: 'tous', q: '', y: 'all', p: 'all', c: 'all', sel: [], pend: {}, mode: 'events' };
+ var app = document.getElementById('app'); var D = X.d; var S = { f: 'tous', q: '', y: 'all', p: 'all', c: 'all', sel: [], pend: {}, mode: 'events', tab: 'emises', rf: 'a_payer', m: 'all', tf: 'tous' };
 function h5(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function m5(v) { return Number(v || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'; }
 function d5(s) { return s ? new Date(s + 'T00:00:00').toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : ''; }
@@ -914,12 +952,80 @@ function invList() {
     var hay = n5([x.number, x.project, x.client, x.kindL].join(' ')); return w.every(function (k) { return hay.indexOf(k) >= 0; });
   });
 }
+function tabs5() {
+  var nR = (D.recus || []).filter(function (x) { return x.state === 'a_payer' || x.state === 'retard'; }).length; var nT = (D.tickets || []).filter(function (x) { return x.payer === 'tech' && x.state === 'valide'; }).length;
+  return '<div class="s-bar" style="margin-bottom:14px">' + [['emises', '🧾 Factures émises', ''], ['recues', '📥 Factures reçues', nR], ['tickets', '🎫 Tickets & notes de frais', nT]].map(function (o) { return '<button class="s-chip' + (S.tab === o[0] ? ' on' : '') + '" style="font-size:14px;padding:9px 14px" onclick="S.tab=&quot;' + o[0] + '&quot;;S.q=&quot;&quot;;draw5()">' + o[1] + (o[2] ? ' <b>(' + o[2] + ')</b>' : '') + '</button>'; }).join('') + '</div>';
+}
+function months5(list) { var ms = []; list.forEach(function (x) { var m = String(x.date || '').slice(0, 7); if (m && ms.indexOf(m) < 0) ms.push(m); }); ms.sort().reverse();
+  return '<select class="s-in" onchange="S.m=this.value;draw5()"><option value="all">Tous les mois</option>' + ms.map(function (m) { return '<option value="' + m + '"' + (S.m === m ? ' selected' : '') + '>' + new Date(m + '-01T00:00:00').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) + '</option>'; }).join('') + '</select>'; }
+function dl5(f) { return 'https://drive.google.com/uc?export=download&id=' + encodeURIComponent(f); }
+function vw5(f) { return 'https://drive.google.com/file/d/' + encodeURIComponent(f) + '/view'; }
+function csvDl5(rows, name) {
+  var out = rows.map(function (r) { return r.map(function (v) { v = typeof v === 'number' ? String(v).replace('.', ',') : String(v == null ? '' : v); return (/[;"]/.test(v) || v.indexOf(String.fromCharCode(10)) >= 0) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(';'); });
+  var b = new Blob([String.fromCharCode(65279) + out.join(String.fromCharCode(13, 10))], { type: 'text/csv' }); var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+var RST5 = { a_traiter: ['À classer', '#ff9f1c'], a_payer: ['À payer', '#19a6cc'], retard: ['En retard', '#ff5d6c'], payee: ['Payée', '#3ccf8e'] };
+function recList5() {
+  var w = n5(S.q).split(' ').filter(Boolean);
+  return (D.recus || []).filter(function (x) {
+    if (S.m !== 'all' && String(x.date || '').slice(0, 7) !== S.m) return false;
+    if (S.rf === 'a_payer' && x.state !== 'a_payer' && x.state !== 'retard') return false;
+    if (S.rf !== 'tous' && S.rf !== 'a_payer' && x.state !== S.rf) return false;
+    var hay = n5([x.who, x.number, x.project, x.kindL].join(' ')); return w.every(function (k) { return hay.indexOf(k) >= 0; });
+  });
+}
+function drawRecues() {
+  var A = D.recus || []; var sum = function (a) { return a.reduce(function (t, x) { return t + Number(x.ttc || 0); }, 0); };
+  var due = A.filter(function (x) { return x.state === 'a_payer' || x.state === 'retard'; }); var late = A.filter(function (x) { return x.state === 'retard'; }); var m0 = new Date().toISOString().slice(0, 7);
+  var h = head5('📥 Factures reçues') + tabs5();
+  h += '<div class="s-k"><div class="s-kc">À payer TTC<b>' + m5(sum(due)) + '</b><span class="s-m">' + due.length + ' facture(s)</span></div><div class="s-kc">En retard<b style="color:#ff5d6c">' + m5(sum(late)) + '</b><span class="s-m">' + late.length + ' facture(s)</span></div><div class="s-kc">Payé ce mois<b style="color:#3ccf8e">' + m5(sum(A.filter(function (x) { return x.state === 'payee' && String(x.paidAt).slice(0, 7) === m0; }))) + '</b></div></div>';
+  h += '<div class="s-bar">' + [['a_payer', 'À payer'], ['retard', 'En retard'], ['payee', 'Payées'], ['a_traiter', 'À classer'], ['tous', 'Toutes']].map(function (o) { return '<button class="s-chip' + (S.rf === o[0] ? ' on' : '') + '" onclick="S.rf=&quot;' + o[0] + '&quot;;draw5()">' + o[1] + '</button>'; }).join('') + months5(A)
+    + '<input class="s-in" id="sq" placeholder="🔎 Fournisseur, n°, projet…" value="' + h5(S.q) + '" oninput="S.q=this.value;draw5(1)" style="flex:1;min-width:160px"><button class="s-b" onclick="csvR5()">⇩ Export CSV</button></div>';
+  var L = recList5(); h += L.length ? L.map(function (x) { var st = RST5[x.state] || RST5.a_traiter; var p = S.pend[x.id];
+    return '<div class="s-card"><div class="s-row"><div><b style="font-size:16px">' + h5(x.who) + '</b> <span class="s-m">' + h5(x.kindL) + '</span><div>' + (x.number ? 'N° ' + h5(x.number) : '<span class="s-m">sans n°</span>') + (x.project ? ' · ' + h5(x.project) : '') + '</div>'
+      + '<div class="s-m">Facture du ' + d5(x.date) + (x.due ? ' · échéance ' + d5(x.due) : '') + (x.paidAt ? ' · payée le ' + d5(x.paidAt) : '') + '</div></div>'
+      + '<div style="text-align:right"><span class="s-tag" style="background:' + st[1] + '33;color:' + st[1] + '">' + st[0] + '</span><div style="font-size:17px;font-weight:800;margin-top:4px">' + (x.ttc != null ? m5(x.ttc) + ' <span class="s-m">TTC</span>' : '<span class="s-m">montant à saisir</span>') + '</div>' + (x.ht != null ? '<div class="s-m">' + m5(x.ht) + ' HT · TVA ' + String(x.vat).replace('.', ',') + ' %</div>' : '') + '</div></div>'
+      + (p ? '<div class="s-wait">⏳ ' + h5(p) + ' — pris en compte à la prochaine synchronisation (quelques minutes)</div>' : '')
+      + '<div class="s-acts"><a class="s-b" href="' + vw5(x.f) + '" target="_blank">📄 Voir</a><a class="s-b" href="' + dl5(x.f) + '" target="_blank">⇩ Télécharger</a>'
+      + (x.state === 'a_payer' || x.state === 'retard' ? '<button class="s-b go" onclick="op5(&quot;' + x.id + '&quot;,&quot;rpay&quot;)">✔ Payée</button>' : x.state === 'payee' ? '<button class="s-b" onclick="op5(&quot;' + x.id + '&quot;,&quot;runpay&quot;)">↩ Non payée</button>' : '') + '</div></div>'; }).join('') : '<div class="s-card s-m">Aucune facture reçue ici.</div>';
+  return h;
+}
+function csvR5() { var rows = [['Émetteur', 'Type', 'N° facture', 'Date', 'Échéance', 'Projet', 'HT', 'TVA %', 'TTC', 'Statut', 'Payée le', 'Justificatif', 'Empreinte SHA-256']];
+  recList5().forEach(function (x) { rows.push([x.who, x.kindL, x.number, x.date, x.due, x.project, x.ht, x.vat, x.ttc, (RST5[x.state] || ['', ''])[0], x.paidAt, vw5(x.f), x.sha]); }); csvDl5(rows, 'factures-recues.csv'); }
+var TST5 = { a_verifier: ['À vérifier', '#ff9f1c'], valide: ['Validé', '#3ccf8e'], rembourse: ['Remboursé', '#19a6cc'] };
+function tkList5() {
+  var w = n5(S.q).split(' ').filter(Boolean);
+  return (D.tickets || []).filter(function (x) {
+    if (S.m !== 'all' && String(x.date || '').slice(0, 7) !== S.m) return false;
+    if (S.tf === 'rembourser' && !(x.payer === 'tech' && x.state === 'valide')) return false;
+    if (S.tf !== 'tous' && S.tf !== 'rembourser' && x.state !== S.tf) return false;
+    var hay = n5([x.label, x.cat, x.project, x.by].join(' ')); return w.every(function (k) { return hay.indexOf(k) >= 0; });
+  });
+}
+function drawTk5() {
+  var A = D.tickets || []; var L = tkList5(); var sum = function (a, k) { return a.reduce(function (t, x) { return t + Number(x[k] || 0); }, 0); };
+  var toPay = A.filter(function (x) { return x.payer === 'tech' && x.state === 'valide'; });
+  var h = head5('🎫 Tickets & notes de frais') + tabs5();
+  h += '<div class="s-k"><div class="s-kc">Sélection TTC<b>' + m5(sum(L, 'ttc')) + '</b><span class="s-m">' + m5(sum(L, 'ht')) + ' HT · TVA ' + m5(sum(L, 'tva')) + '</span></div><div class="s-kc">À rembourser aux techniciens<b style="color:#ff9f1c">' + m5(sum(toPay, 'ttc')) + '</b><span class="s-m">' + toPay.length + ' ticket(s)</span></div><div class="s-kc">Sans justificatif<b>' + L.filter(function (x) { return !x.f; }).length + '</b></div></div>';
+  h += '<div class="s-bar">' + [['tous', 'Tous'], ['rembourser', 'À rembourser'], ['a_verifier', 'À vérifier'], ['valide', 'Validés'], ['rembourse', 'Remboursés']].map(function (o) { return '<button class="s-chip' + (S.tf === o[0] ? ' on' : '') + '" onclick="S.tf=&quot;' + o[0] + '&quot;;draw5()">' + o[1] + '</button>'; }).join('') + months5(A)
+    + '<input class="s-in" id="sq" placeholder="🔎 Libellé, projet, technicien…" value="' + h5(S.q) + '" oninput="S.q=this.value;draw5(1)" style="flex:1;min-width:160px"><button class="s-b" onclick="csvT5()">⇩ Export CSV</button></div>';
+  h += L.length ? '<div class="s-card" style="padding:0;overflow-x:auto"><table class="s-t"><tr><th>Date</th><th>Catégorie</th><th>Libellé</th><th class="s-hide">Projet</th><th class="s-hide">Par</th><th class="s-n">TTC</th><th class="s-n s-hide">TVA</th><th>Statut</th><th></th></tr>' + L.map(function (x) { var st = TST5[x.state] || TST5.a_verifier; var p = S.pend[x.id];
+    return '<tr><td>' + d5(x.date) + '</td><td>' + h5(x.cat) + (x.country && x.country !== 'FR' ? ' <span class="s-m">' + h5(x.country) + '</span>' : '') + '</td><td>' + h5(x.label) + '</td><td class="s-hide">' + h5(x.project || 'hors projet') + '</td><td class="s-hide">' + h5(x.by) + '<div class="s-m">' + (x.payer === 'tech' ? 'à rembourser' : 'société') + '</div></td>'
+      + '<td class="s-n"><b>' + m5(x.ttc) + '</b></td><td class="s-n s-hide">' + m5(x.tva) + '</td><td><span class="s-tag" style="background:' + st[1] + '33;color:' + st[1] + '">' + st[0] + '</span>' + (x.paidAt ? '<div class="s-m">le ' + d5(x.paidAt) + '</div>' : '') + (p ? '<div class="s-wait">⏳ ' + h5(p) + '</div>' : '') + '</td>'
+      + '<td style="white-space:nowrap">' + (x.f ? '<a class="s-b" href="' + vw5(x.f) + '" target="_blank" title="Voir">📄</a> <a class="s-b" href="' + dl5(x.f) + '" target="_blank" title="Télécharger">⇩</a>' : '<span class="s-m">sans justif.</span>')
+      + (x.payer === 'tech' && x.state === 'valide' ? ' <button class="s-b go" onclick="op5(&quot;' + x.id + '&quot;,&quot;tkrb&quot;)">💶 Remboursé</button>' : x.state === 'rembourse' ? ' <button class="s-b" onclick="op5(&quot;' + x.id + '&quot;,&quot;tkunrb&quot;)">↩</button>' : '') + '</td></tr>'; }).join('') + '</table></div>' : '<div class="s-card s-m">Aucun ticket ici.</div>';
+  return h;
+}
+function csvT5() { var rows = [['Date', 'Catégorie', 'Libellé', 'Projet', 'Par', 'Payé par', 'Pays', 'TTC', 'TVA %', 'TVA', 'HT', 'Statut', 'Remboursé le', 'Justificatif', 'Empreinte SHA-256']];
+  tkList5().forEach(function (x) { rows.push([x.date, x.cat, x.label, x.project, x.by, x.payer === 'tech' ? 'Technicien (à rembourser)' : 'Société', x.country, x.ttc, x.vat, x.tva, x.ht, (TST5[x.state] || ['', ''])[0], x.paidAt, x.f ? vw5(x.f) : '', x.sha]); }); csvDl5(rows, 'tickets.csv'); }
 function drawCompta() {
+  if (S.tab === 'recues') return drawRecues();
+  if (S.tab === 'tickets') return drawTk5();
   var L = invList(); var all = (D.invoices || []).filter(function (x) { return S.y === 'all' || String(x.date || '').slice(0, 4) === S.y; });
   var sum = function (a, k) { return a.reduce(function (t, x) { return t + Number(x[k] || 0); }, 0); };
   var due = all.filter(function (x) { return ['attente', 'partielle', 'retard'].indexOf(x.state) >= 0; }); var late = all.filter(function (x) { return x.state === 'retard'; });
   var years = []; (D.invoices || []).forEach(function (x) { var y = String(x.date || '').slice(0, 4); if (y && years.indexOf(y) < 0) years.push(y); }); years.sort().reverse();
-  var h = head5('🧾 Factures');
+  var h = head5('🧾 Factures') + ((D.recus || D.tickets) ? tabs5() : '');
   h += '<div class="s-k"><div class="s-kc">Facturé HT<b>' + m5(sum(all.filter(function (x) { return x.state !== 'annulee'; }), 'ht')) + '</b></div><div class="s-kc">Encaissé TTC<b style="color:#3ccf8e">' + m5(sum(all, 'paid')) + '</b></div><div class="s-kc">À encaisser TTC<b style="color:#ff9f1c">' + m5(sum(due, 'rest')) + '</b></div><div class="s-kc">Dont en retard<b style="color:#ff5d6c">' + m5(sum(late, 'rest')) + '</b></div></div>';
   h += '<div class="s-bar">' + [['tous', 'Toutes'], ['encaisser', 'À encaisser'], ['retard', 'En retard'], ['payee', 'Payées'], ['avoir', 'Avoirs']].map(function (o) { return '<button class="s-chip' + (S.f === o[0] ? ' on' : '') + '" onclick="S.f=&quot;' + o[0] + '&quot;;draw5()">' + o[1] + '</button>'; }).join('')
     + '<select class="s-in" onchange="S.y=this.value;draw5()"><option value="all">Toutes les années</option>' + years.map(function (y) { return '<option' + (S.y === y ? ' selected' : '') + '>' + y + '</option>'; }).join('') + '</select>'
@@ -942,7 +1048,7 @@ function invCard(x) {
   return h;
 }
 function op5(id, op, extra) {
-  var labels = { pay: 'Marquée payée', unpay: 'Marquée non payée', payment: 'Paiement envoyé', remind: 'Relance demandée', autoremind: 'Relances auto modifiées' };
+  var labels = { rpay: 'Marquée payée', runpay: 'Marquée non payée', tkrb: 'Marqué remboursé', tkunrb: 'Remboursement annulé', pay: 'Marquée payée', unpay: 'Marquée non payée', payment: 'Paiement envoyé', remind: 'Relance demandée', autoremind: 'Relances auto modifiées' };
   if (op === 'remind' && !confirm('Envoyer une relance au client par mail ?')) return;
   if (op === 'pay' && !confirm('Marquer cette facture comme entièrement payée ?')) return;
   var o = { action: 'spaceop', op: op, inv: id }; for (var k in (extra || {})) o[k] = extra[k];
@@ -1083,7 +1189,7 @@ function draw5(keepFocus) {
   if (keepFocus) { var i = document.getElementById('sq'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (e) { /* */ } } }
 }
 if (D && D.kind === 'stock') { try { localStorage.setItem('ip_stock', X.t); } catch (e) { /* */ } var qc = (location.search.match(/[?&]code=([A-Za-z0-9]+)/) || [])[1]; if (qc) { ST.mode = 'info'; setTimeout(function () { stHandle(qc); }, 50); } setTimeout(stFlush, 800); }
-window.S = S; window.draw5 = draw5; window.op5 = op5; window.pay5 = pay5; window.csv5 = csv5; window.up5 = up5; window.share5 = share5; window.pdf5 = pdf5; window.tog5 = tog5; window.big5 = big5; window.phList = phList;
+window.S = S; window.draw5 = draw5; window.op5 = op5; window.csvR5 = csvR5; window.csvT5 = csvT5; window.pay5 = pay5; window.csv5 = csv5; window.up5 = up5; window.share5 = share5; window.pdf5 = pdf5; window.tog5 = tog5; window.big5 = big5; window.phList = phList;
 draw5();
 }
 setBrand(COMPANY);
