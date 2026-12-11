@@ -564,7 +564,7 @@ window.addEventListener('load', () => {
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.23.1';
+const APP_VERSION = '4.24.0';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -11241,7 +11241,7 @@ function qrSVG(text, px) { const q = qrcode(0, 'M'); q.addData(text); q.make(); 
 function labelsHTML(list, fmtL) {
   const L = legal(); const co = L.name || Store.db.settings.company || 'Impulsion';
   const one = (u) => { const p = getProduct(u.productId) || {}; return `<div class="lb"><div class="qr">${qrSVG(qrContent(u.code), 300)}</div><div class="tx"><div class="cd">${esc(u.code)}</div><div class="pn"><b>${esc(p.ref || '')}</b> ${esc(u.label || p.name || '')}</div>
-    <div class="qt">${num(u.qty, 1) > 1 ? `${num(u.qty, 1)} pièces` : u.serial ? `N° série ${esc(u.serial)}` : '1 pièce'}</div><div class="co">${esc(co)}${L.phone ? ' · ' + esc(L.phone) : ''}</div></div></div>`; };
+    <div class="qt">${isBox(u) ? '📦 Contenu : scannez le QR code' : num(u.qty, 1) > 1 ? `${num(u.qty, 1)} pièces` : u.serial ? `N° série ${esc(u.serial)}` : '1 pièce'}</div><div class="co">${esc(co)}${L.phone ? ' · ' + esc(L.phone) : ''}</div></div></div>`; };
   const css = fmtL === 'roll'
     ? `@page{size:62mm 29mm;margin:0}body{margin:0;font-family:Arial,sans-serif}.lb{width:62mm;height:29mm;display:flex;gap:2mm;align-items:center;padding:1.5mm;box-sizing:border-box;page-break-after:always;overflow:hidden}.qr{width:26mm;height:26mm;flex:none}.qr svg{width:100%;height:100%}.cd{font-size:13pt;font-weight:800;letter-spacing:.05em}.pn{font-size:7pt;line-height:1.15}.qt{font-size:7pt;font-weight:700}.co{font-size:5.5pt;color:#333}`
     : `@page{size:A4;margin:10mm 5mm}body{margin:0;font-family:Arial,sans-serif}.sheet{display:grid;grid-template-columns:repeat(2,99mm);grid-auto-rows:46mm;gap:2mm 2mm}.lb{border:0.3mm dashed #bbb;border-radius:2mm;display:flex;gap:3mm;align-items:center;padding:3mm;box-sizing:border-box;overflow:hidden;page-break-inside:avoid}.qr{width:38mm;height:38mm;flex:none}.qr svg{width:100%;height:100%}.cd{font-size:20pt;font-weight:800;letter-spacing:.06em}.pn{font-size:9pt;line-height:1.2;margin-top:1mm}.qt{font-size:10pt;font-weight:700;margin-top:1mm}.co{font-size:7pt;color:#444;margin-top:1.5mm}`;
@@ -11265,27 +11265,30 @@ function vUnits() {
   : `<div class="row" style="margin-bottom:12px"><div class="seg">${[['all', 'Toutes'], ['stock', 'En stock'], ['sorti', 'Sorties'], ['broken', '⚠ Pannes & SAV'], ['reforme', 'Réformées'], ['perdu', 'Perdues']].map(([k, l]) => `<button class="${fs === k ? 'on' : ''}" data-act="unSt" data-v="${k}">${l}</button>`).join('')}</div>
     <select data-ui-sel="unProd"><option value="all">Tous les produits</option>${prods.map((p) => `<option value="${p.id}" ${fp === p.id ? 'selected' : ''}>${esc(p.ref)} ${esc(p.name)}</option>`).join('')}</select>
     <input data-unq placeholder="🔎 Code, n° de série, référence…" value="${esc(ui.unQ || '')}" style="width:220px">
-    ${sel.size ? `<b>${sel.size} sélectionnée(s)</b><button class="sm primary" data-act="unPrint" data-f="a4">🖨 Étiquettes A4</button><button class="sm" data-act="unPrint" data-f="roll">🖨 Étiqueteuse 62×29</button><button class="sm ghost" data-act="unSelNone">✕</button>` : `<button class="sm" data-act="unSelAll">☑ Tout sélectionner</button>`}</div>
+    ${sel.size ? `<b>${sel.size} sélectionnée(s)</b><button class="sm primary" data-act="unPrint" data-f="a4">🖨 Étiquettes A4</button><button class="sm" data-act="unPrint" data-f="roll">🖨 Étiqueteuse 62×29</button>${units().some((u) => (ui.unSel || []).includes(u.id) && isBox(u)) ? '<button class="sm" data-act="bxSheets">🖨 Fiches contenu</button>' : ''}<button class="sm ghost" data-act="unSelNone">✕</button>` : `<button class="sm" data-act="unSelAll">☑ Tout sélectionner</button>`}</div>
   ${L.length ? `<div class="card flat"><table><tr><th></th><th>Code</th><th>Produit</th><th class="num">Qté</th><th>N° série</th><th>Statut</th><th>Projet / note</th><th>Dernier mouvement</th></tr>
     ${L.map((u) => { const p = getProduct(u.productId) || {}; const pr = getProject(u.projectId); const h = (u.history || [])[0];
-      return `<tr><td><input type="checkbox" data-unsel="${u.id}" ${sel.has(u.id) ? 'checked' : ''}></td><td class="click" data-act="unOpen" data-id="${u.id}"><b style="font-family:monospace;font-size:14px">${esc(u.code)}</b></td><td class="click" data-act="unOpen" data-id="${u.id}"><b>${esc(p.ref || '')}</b> ${esc(u.label || p.name || '')}</td><td class="num">${num(u.qty, 1)}</td><td class="small">${esc(u.serial || '')}</td><td>${unitTag(u)}</td>
+      return `<tr><td><input type="checkbox" data-unsel="${u.id}" ${sel.has(u.id) ? 'checked' : ''}></td><td class="click" data-act="unOpen" data-id="${u.id}"><b style="font-family:monospace;font-size:14px">${esc(u.code)}</b></td><td class="click" data-act="unOpen" data-id="${u.id}">${isBox(u) ? `📦 <b>${esc(boxName(u))}</b><div class="tiny muted" style="max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${(u.content || []).length ? (u.content || []).map((x) => `${num(x.q, 1)}× ${esc(x.t)}`).join(' · ') : 'vide'}</div>` : `<b>${esc(p.ref || '')}</b> ${esc(u.label || p.name || '')}`}</td><td class="num">${isBox(u) ? boxCount(u) : num(u.qty, 1)}</td><td class="small">${esc(u.serial || '')}</td><td>${unitTag(u)}</td>
         <td class="small">${pr ? esc(pr.name) : ''}${u.note && UNIT_BROKEN.includes(u.status) ? `<div class="tiny" style="color:var(--warn)">${esc(u.note)}</div>` : ''}</td><td class="tiny muted">${h ? `${UNIT_EV[h.ev] || h.ev} · ${new Date(h.at).toLocaleDateString('fr-FR')}${h.by ? ' · ' + esc(h.by) : ''}` : ''}</td></tr>`; }).join('')}</table></div>`
     : `<div class="card empty"><div class="e">🏷</div>${units().length ? 'Aucune unité ici.' : 'Aucun matériel étiqueté. « ＋ Étiqueter du matériel » : créez vos flight-cases (ex. 8 dalles par case) ou vos pièces avec n° de série, puis imprimez les étiquettes QR.'}</div>`}`}`;
 }
 function unAddHTML(pid) {
+  const bx = ui.unKind === 'box';
   return `<h2>🏷 Étiqueter du matériel</h2><div class="form" style="grid-template-columns:1fr 1fr">
-    <label class="f span2">Produit<select id="unP">${Store.db.products.filter((x) => !x.custom).map((x) => `<option value="${x.id}" ${pid === x.id ? 'selected' : ''}>${esc(CATEGORIES[x.category] || '')} — ${esc(x.ref)} ${esc(x.name)} (stock ${num(x.stock)}, ${unitsOf(x.id).length} étiqueté(s))</option>`).join('')}</select></label>
-    <div class="f span2"><span>Type</span><div class="seg"><button class="${ui.unKind !== 'serial' ? 'on' : ''}" data-act="unKind" data-v="case">🧳 Flight-cases (plusieurs pièces)</button><button class="${ui.unKind === 'serial' ? 'on' : ''}" data-act="unKind" data-v="serial">🔢 Pièces avec n° de série</button></div></div>
-    ${ui.unKind === 'serial' ? `<label class="f span2">N° de série (un par ligne, ou scannés à la suite)<textarea id="unSerials" rows="6" placeholder="SN-0001&#10;SN-0002"></textarea></label>`
+    <label class="f span2" style="${bx ? 'display:none' : ''}">Produit<select id="unP">${Store.db.products.filter((x) => !x.custom).map((x) => `<option value="${x.id}" ${pid === x.id ? 'selected' : ''}>${esc(CATEGORIES[x.category] || '')} — ${esc(x.ref)} ${esc(x.name)} (stock ${num(x.stock)}, ${unitsOf(x.id).length} étiqueté(s))</option>`).join('')}</select></label>
+    <div class="f span2"><span>Type</span><div class="seg"><button class="${ui.unKind !== 'serial' ? 'on' : ''}" data-act="unKind" data-v="case">🧳 Flight-cases (plusieurs pièces)</button><button class="${ui.unKind === 'serial' ? 'on' : ''}" data-act="unKind" data-v="serial">🔢 Pièces avec n° de série</button><button class="${bx ? 'on' : ''}" data-act="unKind" data-v="box">📦 Flights à contenu libre (câblage…)</button></div></div>
+    ${bx ? `<div class="f span2 small muted">Flights vides que vous remplissez à chaque prépa (câbles, rallonges, accessoires…). Vous notez le contenu sur PC ou téléphone, et sur site les techniciens le voient en scannant le QR code.</div>
+      <label class="f">Nombre de flights<input type="number" id="unN" min="1" value="1"></label><label class="f">Nom<input id="unBx" value="Flight câblage" placeholder="ex. Flight câblage, Malle DMX…"></label>
+      <div class="f span2 tiny muted">Numérotés à la suite : « Flight câblage 1 », « Flight câblage 2 »… (modifiable ensuite).</div><input type="hidden" id="unL" value="">` : ui.unKind === 'serial' ? `<label class="f span2">N° de série (un par ligne, ou scannés à la suite)<textarea id="unSerials" rows="6" placeholder="SN-0001&#10;SN-0002"></textarea></label>`
       : `<label class="f">Nombre de flight-cases<input type="number" id="unN" min="1" value="1"></label><label class="f">Pièces par case<input type="number" id="unQ" min="1" value="8"></label>`}
-    <label class="f span2">Libellé (facultatif)<input id="unL" placeholder="ex. Case dalles P2.9 — lot 2024"></label></div>
+    ${bx ? '' : '<label class="f span2">Libellé (facultatif)<input id="unL" placeholder="ex. Case dalles P2.9 — lot 2024"></label>'}</div>
     <div class="modal-actions"><button data-act="closeModal">Annuler</button><button class="primary" data-act="unCreate">Créer et imprimer les étiquettes</button></div>`;
 }
 function unitHTML(u) {
   const p = getProduct(u.productId) || {}; const pr = getProject(u.projectId);
-  return `<div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2 style="margin:0">🏷 <span style="font-family:monospace">${esc(u.code)}</span> ${unitTag(u)}</h2><div class="small"><b>${esc(p.ref || '')}</b> ${esc(u.label || p.name || '')} · ${num(u.qty, 1)} pièce(s)${u.serial ? ' · N° série ' + esc(u.serial) : ''}${pr ? ` · sur <b>${esc(pr.name)}</b>` : ''}</div>${u.note && UNIT_BROKEN.includes(u.status) ? `<div class="small" style="color:var(--warn);margin-top:4px">${esc(u.note)}</div>` : ''}</div><div style="width:96px">${qrSVG(qrContent(u.code), 96)}</div></div>
+  return `<div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2 style="margin:0">🏷 <span style="font-family:monospace">${esc(u.code)}</span> ${unitTag(u)}</h2><div class="small">${isBox(u) ? `<b>${esc(boxName(u))}</b> · 📦 flight à contenu libre` : `<b>${esc(p.ref || '')}</b> ${esc(u.label || p.name || '')} · ${num(u.qty, 1)} pièce(s)`}${u.serial ? ' · N° série ' + esc(u.serial) : ''}${pr ? ` · sur <b>${esc(pr.name)}</b>` : ''}</div>${u.note && UNIT_BROKEN.includes(u.status) ? `<div class="small" style="color:var(--warn);margin-top:4px">${esc(u.note)}</div>` : ''}</div><div style="width:96px">${qrSVG(qrContent(u.code), 96)}</div></div>
     <div class="row" style="margin-top:12px;gap:6px">${u.status === 'stock' || u.status === 'sorti' ? '<button class="sm danger" data-act="unEv" data-ev="panne">⚠ Signaler une panne</button>' : ''}${['panne', 'sav'].includes(u.status) ? '<button class="sm" data-act="unEv" data-ev="repair">🔧 En réparation</button>' : ''}${['panne', 'reparation'].includes(u.status) ? '<button class="sm" data-act="unEv" data-ev="sav">📦 Envoyé en SAV</button>' : ''}${UNIT_BROKEN.slice(0, 3).includes(u.status) ? '<button class="sm primary" data-act="unEv" data-ev="fixed">✔ Réparé : retour en stock</button><button class="sm ghost" data-act="unEv" data-ev="reforme">🗑 Réformer</button>' : ''}${u.status === 'sorti' ? '<button class="sm" data-act="unEv" data-ev="in">📥 Retour en stock</button><button class="sm ghost" data-act="unEv" data-ev="perdu">❓ Perdu</button>' : ''}${u.status === 'perdu' || u.status === 'reforme' ? '<button class="sm" data-act="unEv" data-ev="found">✔ Remettre en stock</button>' : ''}<button class="sm ghost" data-act="unEv" data-ev="note">📝 Note</button></div>
-    <div class="form" style="grid-template-columns:1fr 1fr 1fr;margin-top:12px"><label class="f">Pièces dans la case<input type="number" min="1" data-unf="qty" value="${num(u.qty, 1)}"></label><label class="f">N° de série<input data-unf="serial" value="${esc(u.serial || '')}"></label><label class="f">Libellé<input data-unf="label" value="${esc(u.label || '')}"></label></div>
+    ${isBox(u) ? `<div class="form" style="margin-top:12px"><label class="f">Nom du flight<input data-unf="label" value="${esc(u.label || '')}"></label></div>${boxEditorHTML(u)}` : `<div class="form" style="grid-template-columns:1fr 1fr 1fr;margin-top:12px"><label class="f">Pièces dans la case<input type="number" min="1" data-unf="qty" value="${num(u.qty, 1)}"></label><label class="f">N° de série<input data-unf="serial" value="${esc(u.serial || '')}"></label><label class="f">Libellé<input data-unf="label" value="${esc(u.label || '')}"></label></div>`}
     ${qrReportsHTML(qrReports().filter((r) => r.unitId === u.id && !r.done), false)}
     <h3 style="margin-top:14px">Historique</h3><div class="un-hist">${(u.history || []).map((h) => { const hp = getProject(h.projectId); return `<div><span class="tiny muted">${new Date(h.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</span> <b>${UNIT_EV[h.ev] || h.ev}</b>${hp && ['out', 'in'].includes(h.ev) ? ' — ' + esc(hp.name) : ''}${h.note ? ` <span class="small">« ${esc(h.note)} »</span>` : ''}${h.by ? ` <span class="tiny muted">· ${esc(h.by)}</span>` : ''}</div>`; }).join('') || '<div class="tiny muted">Rien pour l\'instant.</div>'}</div>
     <div class="modal-actions"><button class="danger" data-act="unDel" style="margin-right:auto">Supprimer l'étiquette</button><button data-act="unPrintOne" data-f="a4">🖨 Étiquette</button><button data-act="closeModal">Fermer</button></div>`;
@@ -11304,6 +11307,8 @@ function scanChecklist(p, mode) {
   need.forEach((n, pid) => { const pr = getProduct(pid); if (!pr) return; const tracked = unitsOf(pid).length; const outQ = units().filter((u) => u.productId === pid && u.projectId === p.id && u.status === 'sorti').reduce((a, u) => a + num(u.qty, 1), 0); const sub = subQty(p, pid);
     const done = tracked ? outQ + sub >= n.qty : !!(ui.scanManual || {})[p.id + pid]; tot++; if (done) ok++;
     rows += `<div class="sc-it ${done ? 'ok' : ''}">${tracked ? `<b>${done ? '✔' : '○'}</b>` : `<input type="checkbox" data-scanman="${pid}" ${done ? 'checked' : ''}>`} <b>${esc(pr.ref)}</b> ${esc(pr.name)} <span class="small">${tracked ? `${outQ}${sub ? ' + ' + sub + ' sous-loué' : ''} / ${n.qty}` : `${n.qty} à prendre (non étiqueté : cochez)`}</span>${tracked && !done ? ` <span class="tag bad">manque ${n.qty - outQ - sub}</span>` : ''}</div>`; });
+  const bxs = units().filter((u) => isBox(u) && u.projectId === p.id && u.status === 'sorti');
+  if (bxs.length) rows += `<div class="sc-it ok" style="flex-wrap:wrap"><b>📦</b> ${bxs.length} flight(s) à contenu libre : ${bxs.map((u) => `<a data-act="unOpen" data-id="${u.id}" style="cursor:pointer">${esc(boxName(u))}</a> <span class="tiny muted">(${(u.content || []).length})</span>`).join(' · ')}</div>`;
   return `<h3>📤 Chargement — ${ok}/${tot} référence(s) complète(s)</h3><div class="bar" style="margin-bottom:8px"><i style="width:${tot ? ok / tot * 100 : 0}%"></i></div><div class="sc-list">${rows || '<div class="small muted">Aucun matériel sur ce projet.</div>'}</div>`;
 }
 function vScan() {
@@ -11311,18 +11316,18 @@ function vScan() {
   const P = scanProjects(); if (!ui.scanP || !getProject(ui.scanP)) ui.scanP = (P.find((p) => p.start >= todayISO()) || P[0] || {}).id || ''; const p = getProject(ui.scanP); const mode = ui.scanMode || 'out';
   return `<div class="page-head"><div><h1>📷 Scan du matériel</h1><div class="sub">Caméra du téléphone ou du PC, ou douchette USB (tapez/scannez le code puis Entrée)</div></div><button data-nav-go="units">🏷 Matériel suivi</button></div>
   <div class="row" style="margin-bottom:12px"><select data-scanp style="min-width:280px">${P.map((x) => `<option value="${x.id}" ${x.id === ui.scanP ? 'selected' : ''}>${esc(x.name)} — ${fmtDate(x.start)}</option>`).join('')}${P.length ? '' : '<option value="">Aucun projet proche</option>'}</select>
-    <div class="seg">${[['out', '📤 Sortie'], ['in', '📥 Retour'], ['panne', '⚠ Panne'], ['info', '🔎 Infos']].map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" data-act="scanMode" data-v="${k}">${l}</button>`).join('')}</div></div>
+    <div class="seg">${[['out', '📤 Sortie'], ['in', '📥 Retour'], ['panne', '⚠ Panne'], ['info', '🔎 Infos / contenu']].map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" data-act="scanMode" data-v="${k}">${l}</button>`).join('')}</div></div>
   <div class="grid g2"><div class="card"><div class="scan-cam"><video id="scanVid" playsinline muted></video><div class="scan-frame"></div>${scanState.stream ? '' : '<button class="primary scan-start" data-act="scanStart">📷 Activer la caméra</button>'}</div>
       <div class="row" style="margin-top:10px"><input id="scanIn" placeholder="Code (douchette ou saisie) puis Entrée" autocomplete="off" style="flex:1;font-family:monospace;font-size:16px">${scanState.stream ? '<button data-act="scanStop">⏹ Caméra</button>' : ''}</div>
       <div class="sc-log">${scanState.log.slice(0, 12).map((l) => `<div class="${l.cls}">${l.t}</div>`).join('')}</div></div>
-    <div class="card">${mode === 'out' || mode === 'in' ? scanChecklist(p, mode) : `<div class="small muted">${mode === 'panne' ? 'Scannez l\'étiquette d\'une case ou d\'une pièce défectueuse : vous décrivez la panne, elle sort du stock disponible jusqu\'à sa réparation.' : 'Scannez une étiquette pour voir le produit, son état et son historique.'}</div>`}</div></div>`;
+    <div class="card">${mode === 'out' || mode === 'in' ? scanChecklist(p, mode) : `<div class="small muted">${mode === 'panne' ? 'Scannez l\'étiquette d\'une case ou d\'une pièce défectueuse : vous décrivez la panne, elle sort du stock disponible jusqu\'à sa réparation.' : 'Scannez une étiquette pour voir le produit, son état et son historique — ou le contenu d\'un flight de câblage, à compléter pendant la prépa.'}</div>`}</div></div>`;
 }
 function beep(ok) { try { const a = new (window.AudioContext || window.webkitAudioContext)(); const o = a.createOscillator(); const g = a.createGain(); o.frequency.value = ok ? 880 : 220; o.connect(g); g.connect(a.destination); g.gain.value = 0.08; o.start(); o.stop(a.currentTime + (ok ? 0.12 : 0.35)); } catch (e) { /* */ } if (navigator.vibrate) navigator.vibrate(ok ? 60 : [80, 60, 80]); }
 function scanLog(t, cls) { scanState.log.unshift({ t, cls }); const el = document.querySelector('.sc-log'); if (el) el.innerHTML = scanState.log.slice(0, 12).map((l) => `<div class="${l.cls}">${l.t}</div>`).join(''); }
 function scanHandle(raw) {
   const code = parseScan(raw); if (!code) { beep(false); return scanLog(`✕ « ${esc(String(raw).slice(0, 40))} » : ce n'est pas une étiquette`, 'bad'); }
   const u = unitByCode(code); if (!u) { beep(false); return scanLog(`✕ ${code} : étiquette inconnue`, 'bad'); }
-  const pr = getProduct(u.productId) || {}; const p = getProject(ui.scanP); const mode = ui.scanMode || 'out'; const nm = `<b>${code}</b> ${esc(pr.ref || '')} (${num(u.qty, 1)} pc)`;
+  const pr = getProduct(u.productId) || {}; const p = getProject(ui.scanP); const mode = ui.scanMode || 'out'; const nm = isBox(u) ? `<b>${code}</b> 📦 ${esc(boxName(u))} (${(u.content || []).length} ligne(s))` : `<b>${code}</b> ${esc(pr.ref || '')} (${num(u.qty, 1)} pc)`;
   if (mode === 'info') { beep(true); openModal(unitHTML(u)); ui.unitId = u.id; return; }
   if (mode === 'panne') { const n = prompt(`Panne sur ${code} (${pr.ref || ''}) — décrivez le problème :`, ''); if (n === null) return; unitEvent(u, 'panne', { note: n }); Store.save(); beep(true); scanLog(`⚠ ${nm} : panne enregistrée`, 'warn'); return keepScan(); }
   if (!p) { beep(false); return scanLog('Choisissez d\'abord un projet', 'bad'); }
@@ -11330,7 +11335,7 @@ function scanHandle(raw) {
     if (u.status === 'sorti' && u.projectId === p.id) { beep(true); return scanLog(`= ${nm} déjà sorti pour ce projet`, 'muted'); }
     if (UNIT_BROKEN.includes(u.status) && !confirm(`${code} est « ${UNIT_ST[u.status].l} »${u.note ? ' : ' + u.note : ''}.\nLe sortir quand même ?`)) { beep(false); return scanLog(`✕ ${nm} : ${UNIT_ST[u.status].l}, non sorti`, 'bad'); }
     if (u.status === 'sorti' && u.projectId && u.projectId !== p.id) { const o = getProject(u.projectId); if (!confirm(`${code} est noté sorti sur « ${o ? o.name : '?'} ». Le basculer sur « ${p.name} » ?`)) return; }
-    if (!projectUsage(p).has(u.productId) && !subQty(p, u.productId) && !confirm(`${pr.ref || 'Ce produit'} n'est pas prévu sur « ${p.name} ». Le sortir quand même ?`)) return;
+    if (!isBox(u) && !projectUsage(p).has(u.productId) && !subQty(p, u.productId) && !confirm(`${pr.ref || 'Ce produit'} n'est pas prévu sur « ${p.name} ». Le sortir quand même ?`)) return;
     unitEvent(u, 'out', { projectId: p.id }); Store.save(); beep(true); scanLog(`📤 ${nm} sorti`, 'ok'); return keepScan();
   }
   if (mode === 'in') { if (u.status !== 'sorti') { beep(true); return scanLog(`= ${nm} : déjà ${UNIT_ST[u.status].l.toLowerCase()}`, 'muted'); } const wasP = u.projectId; unitEvent(u, 'in', { projectId: wasP }); Store.save(); beep(true); scanLog(`📥 ${nm} rentré${wasP && wasP !== p.id ? ' (était sur ' + esc((getProject(wasP) || {}).name || '?') + ')' : ''}`, 'ok'); return keepScan(); }
@@ -11385,6 +11390,12 @@ const materielActions = {
   unAddModal(el) { ui.unKind = ui.unKind || 'case'; openModal(unAddHTML((el && el.dataset.pid) || '')); },
   unKind(el) { const pid = (document.getElementById('unP') || {}).value; ui.unKind = el.dataset.v; openModal(unAddHTML(pid)); },
   unCreate() {
+    if (ui.unKind === 'box') {
+      const n = Math.max(1, Math.min(200, num(document.getElementById('unN').value, 1))); const base = document.getElementById('unBx').value.trim() || 'Flight';
+      const re = new RegExp('^' + base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' (\\d+)$'); let k = units().reduce((a, u) => { const m = String(u.label || '').match(re); return m ? Math.max(a, Number(m[1])) : a; }, 0); const made = [];
+      for (let i = 0; i < n; i++) { const u = { id: uid('un'), code: newUnitCode(), productId: '', qty: 1, serial: '', label: `${base} ${++k}`, box: true, content: [], status: 'stock', projectId: '', history: [] }; unitEvent(u, 'create', {}); units().push(u); made.push(u); }
+      Store.save(); closeModal(); ui.unSel = made.map((u) => u.id); go('units'); toast(`${made.length} flight(s) à contenu libre créé(s)`); pdfOut(labelsHTML(made, 'a4'), 'etiquettes.pdf'); return;
+    }
     const pid = document.getElementById('unP').value; const label = document.getElementById('unL').value.trim(); const made = [];
     const mk = (qty, serial) => { const u = { id: uid('un'), code: newUnitCode(), productId: pid, qty, serial: serial || '', label, status: 'stock', projectId: '', history: [] }; unitEvent(u, 'create', {}); units().push(u); made.push(u); };
     if (ui.unKind === 'serial') { const S = document.getElementById('unSerials').value.split(/[\r\n,;]+/).map((x) => x.trim()).filter(Boolean); if (!S.length) return toast('Indiquez au moins un n° de série', 'warn'); const dup = S.filter((s) => units().some((u) => u.serial === s)); if (dup.length && !confirm(`Déjà étiqueté(s) : ${dup.join(', ')}. Continuer ?`)) return; S.forEach((s) => mk(1, s)); }
@@ -11416,6 +11427,88 @@ function materielChange(t) {
   return false;
 }
 document.addEventListener('input', (e) => { if (e.target.dataset && e.target.dataset.unq !== undefined) { ui.unQ = e.target.value; const pos = e.target.selectionStart; render(); const n = document.querySelector('[data-unq]'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } } });
+
+;
+/* js/flights.js */
+/* =====================================================================
+   FLIGHTS À CONTENU LIBRE (v4.24) — flights de câblage, consommables, accessoires…
+   On les étiquette (QR), on complète leur contenu pendant la prépa (PC ou téléphone),
+   et sur site les techniciens scannent le QR pour voir ce qu'il y a dedans.
+   u.box = true ; u.content = [{ id, q, t }] ; u.cnote ; u.cupd ; u.cby
+   ===================================================================== */
+const isBox = (u) => !!(u && (u.box || (u.content && u.content.length)));
+const boxName = (u) => u.label || 'Flight ' + u.code;
+const boxCount = (u) => (u.content || []).reduce((a, x) => a + Math.max(0, num(x.q, 1)), 0);
+/* désignations proposées : câbles et accessoires du catalogue + tout ce qui a déjà été mis dans un flight */
+function boxSuggest() {
+  const s = new Map();
+  units().forEach((u) => (u.content || []).forEach((x) => { const k = String(x.t || '').trim(); if (k) s.set(k, (s.get(k) || 0) + 2); }));
+  Store.db.products.filter((p) => !p.custom && (['cable', 'energie', 'structure', 'autre'].includes(p.category) || /c[âa]ble|rallonge|multipaire|adaptateur|doublette|triplette|prolong|connect|xlr|dmx|rj45|powercon|true1|socapex|elingue|élingue|manille/i.test(p.name + ' ' + p.ref))).forEach((p) => { const k = `${p.name}`.trim(); if (k && !s.has(k)) s.set(k, 1); });
+  return [...s.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map((e) => e[0]);
+}
+function boxEditorHTML(u) {
+  const C = u.content || []; const sug = boxSuggest(); const top = sug.filter((t) => !C.some((x) => x.t === t)).slice(0, 14);
+  const others = units().filter((x) => x.id !== u.id && isBox(x) && (x.content || []).length);
+  return `<div class="card" style="margin-top:12px;border-color:var(--accent)"><div class="row" style="justify-content:space-between"><h3 style="margin:0">📦 Contenu du flight <span class="muted small">${C.length ? `${C.length} ligne(s) · ${boxCount(u)} pièce(s)` : 'vide'}</span></h3>
+      <span class="tiny muted">${u.cupd ? `Mis à jour le ${new Date(u.cupd).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}${u.cby ? ' par ' + esc(u.cby) : ''}` : ''}</span></div>
+    <datalist id="bxL">${sug.slice(0, 300).map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
+    ${C.length ? `<table style="margin-top:8px"><tr><th style="width:90px">Qté</th><th>Désignation</th><th></th></tr>${C.map((x) => `<tr><td><input type="number" min="0" data-bxq="${x.id}" value="${num(x.q, 1)}" style="width:76px"></td><td><input data-bxt="${x.id}" list="bxL" value="${esc(x.t)}" style="width:100%"></td><td class="num"><button class="sm ghost" data-act="bxDel" data-id="${x.id}" title="Retirer">✕</button></td></tr>`).join('')}</table>` : '<div class="small muted" style="margin:8px 0">Flight vide. Ajoutez ce que vous y mettez pendant la prépa.</div>'}
+    <div class="row" style="margin-top:8px;gap:6px"><input type="number" id="bxNq" min="1" value="1" style="width:76px"><input id="bxNt" list="bxL" placeholder="ex. Câble DMX 10 m, rallonge 16A 25 m, multipaire…" style="flex:1;min-width:200px"><button class="primary sm" data-act="bxAdd">＋ Ajouter</button></div>
+    ${top.length ? `<div class="row" style="margin-top:8px;gap:5px;flex-wrap:wrap"><span class="tiny muted">Ajout rapide :</span>${top.map((t) => `<button class="sm" data-act="bxQuick" data-t="${esc(t)}" style="padding:3px 9px">＋ ${esc(t)}</button>`).join('')}</div>` : ''}
+    <label class="f" style="margin-top:10px">Note visible par les techniciens<input data-bxnote value="${esc(u.cnote || '')}" placeholder="ex. Câbles data scène côté jardin, à ne pas mélanger"></label>
+    <div class="row" style="margin-top:10px;gap:6px">${others.length ? `<select id="bxCopy"><option value="">Copier le contenu d'un autre flight…</option>${others.map((x) => `<option value="${x.id}">${esc(x.code)} — ${esc(boxName(x))} (${(x.content || []).length} ligne(s))</option>`).join('')}</select><button class="sm" data-act="bxCopy">Copier</button>` : ''}
+      <span style="flex:1"></span>${C.length ? '<button class="sm" data-act="bxClear">🧹 Vider (retour de presta)</button>' : ''}<button class="sm" data-act="bxSheet">🖨 Fiche contenu</button></div>
+    <div class="tiny muted" style="margin-top:6px">${replyActive() && (replyState.version || 0) >= 33 && pagesActive() ? '✔ Sur site, les techniciens voient ce contenu en scannant le QR code du flight (quelques minutes après la modification).' : '⚠ Pour que les techniciens voient le contenu en scannant : pages GitHub actives et script Google en v33 (Équipe → Réponses en 1 clic).'}</div></div>`;
+}
+const boxTouch = (u) => { u.cupd = new Date().toISOString(); u.cby = (curUser() || {}).name || ''; Store.save(); };
+const boxRedraw = (u) => { const m = document.querySelector('#modal .modal-card'); const y = m ? m.scrollTop : 0; openModal(unitHTML(u)); const m2 = document.querySelector('#modal .modal-card'); if (m2) m2.scrollTop = y; const n = document.getElementById('bxNt'); if (n && ui.bxFocus) { n.focus(); ui.bxFocus = false; } };
+function boxSheetHTML(list) {
+  const L = legal(); const co = L.name || Store.db.settings.company || 'Impulsion';
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Contenu des flights</title><style>@page{size:A5;margin:10mm}body{font-family:Arial,sans-serif;margin:0;color:#111}.pg{page-break-after:always}.hd{display:flex;gap:6mm;align-items:center;border-bottom:0.6mm solid #111;padding-bottom:4mm}.qr{width:32mm;height:32mm}.qr svg{width:100%;height:100%}h1{font-size:18pt;margin:0}.cd{font-family:monospace;font-size:14pt;font-weight:700}table{width:100%;border-collapse:collapse;margin-top:5mm;font-size:11pt}td,th{border-bottom:0.2mm solid #999;padding:2mm 1mm;text-align:left}td.q{width:16mm;font-weight:700;text-align:right;padding-right:4mm}.nt{margin-top:4mm;font-size:10pt;font-style:italic}.ft{margin-top:5mm;font-size:8pt;color:#666}</style></head><body>${list.map((u) => `<div class="pg"><div class="hd"><div class="qr">${qrSVG(qrContent(u.code), 200)}</div><div><h1>${esc(boxName(u))}</h1><div class="cd">${esc(u.code)}</div><div style="font-size:9pt">${esc(co)} · scannez le QR code pour le contenu à jour</div></div></div>
+    <table><tr><th style="text-align:right">Qté</th><th>Désignation</th></tr>${(u.content || []).map((x) => `<tr><td class="q">${num(x.q, 1)}</td><td>${esc(x.t)}</td></tr>`).join('') || '<tr><td></td><td><i>Vide</i></td></tr>'}</table>
+    ${u.cnote ? `<div class="nt">${esc(u.cnote)}</div>` : ''}<div class="ft">${u.cupd ? 'Contenu du ' + new Date(u.cupd).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + (u.cby ? ' — ' + esc(u.cby) : '') : ''}</div></div>`).join('')}</body></html>`;
+}
+const flightActions = {
+  bxAdd() {
+    const u = units().find((x) => x.id === ui.unitId); if (!u) return; const t = document.getElementById('bxNt').value.trim(); const q = Math.max(1, num(document.getElementById('bxNq').value, 1)); if (!t) return;
+    u.content = u.content || []; const same = u.content.find((x) => normTxt(x.t) === normTxt(t)); if (same) same.q = num(same.q, 1) + q; else u.content.push({ id: uid('bx'), q, t });
+    boxTouch(u); ui.bxFocus = true; boxRedraw(u);
+  },
+  bxQuick(el) { const u = units().find((x) => x.id === ui.unitId); if (!u) return; u.content = u.content || []; const t = el.dataset.t; const same = u.content.find((x) => x.t === t); if (same) same.q = num(same.q, 1) + 1; else u.content.push({ id: uid('bx'), q: 1, t }); boxTouch(u); boxRedraw(u); },
+  bxDel(el) { const u = units().find((x) => x.id === ui.unitId); if (!u) return; u.content = (u.content || []).filter((x) => x.id !== el.dataset.id); boxTouch(u); boxRedraw(u); },
+  bxClear() { const u = units().find((x) => x.id === ui.unitId); if (!u || !confirm(`Vider le contenu de ${boxName(u)} ?`)) return; u.content = []; u.cnote = ''; boxTouch(u); unitEvent(u, 'note', { note: 'Contenu vidé' }); Store.save(); boxRedraw(u); },
+  bxCopy() { const u = units().find((x) => x.id === ui.unitId); const src = units().find((x) => x.id === (document.getElementById('bxCopy') || {}).value); if (!u || !src) return; if ((u.content || []).length && !confirm('Remplacer le contenu actuel ?')) return; u.content = (src.content || []).map((x) => ({ id: uid('bx'), q: x.q, t: x.t })); boxTouch(u); boxRedraw(u); },
+  bxSheet() { const u = units().find((x) => x.id === ui.unitId); if (u) pdfOut(boxSheetHTML([u]), `contenu_${u.code}.pdf`); },
+  bxSheets() { const L = units().filter((u) => (ui.unSel || []).includes(u.id) && isBox(u)); if (!L.length) return toast('Sélectionnez des flights à contenu libre', 'warn'); pdfOut(boxSheetHTML(L), 'contenu-flights.pdf'); }
+};
+function flightsChange(t) {
+  const d = t.dataset; const u = () => units().find((x) => x.id === ui.unitId);
+  if (d.bxq || d.bxt) { const x = u(); if (!x) return true; const it = (x.content || []).find((y) => y.id === (d.bxq || d.bxt)); if (it) { if (d.bxq) it.q = Math.max(0, num(t.value, 0)); else it.t = t.value.trim(); if (d.bxq && it.q === 0) x.content = x.content.filter((y) => y !== it); boxTouch(x); if (d.bxq && it.q === 0) boxRedraw(x); } return true; }
+  if (d.bxnote !== undefined) { const x = u(); if (x) { x.cnote = t.value.trim(); boxTouch(x); } return true; }
+  return false;
+}
+document.addEventListener('keydown', (e) => { if (e.target && e.target.id === 'bxNt' && e.key === 'Enter') { e.preventDefault(); flightActions.bxAdd(); } });
+
+/* ---------- Publication du contenu (poste principal) → lisible par les techniciens en scannant ---------- */
+const boxFeedState = { busy: false, hash: null };
+function boxFeed() {
+  const out = {}; const now = todayISO();
+  units().filter(isBox).forEach((u) => {
+    const p = getProject(u.projectId) || Store.db.projects.find((pp) => pp.status !== 'annule' && (pp.end || pp.start) >= now && (u.history || []).some((h) => h.ev === 'out' && h.projectId === pp.id));
+    out[u.code] = { name: boxName(u), items: (u.content || []).filter((x) => num(x.q, 1) > 0 && x.t).map((x) => [num(x.q, 1), x.t]), note: u.cnote || '', upd: u.cupd || '', by: u.cby || '', st: u.status || 'stock', proj: p ? p.name : '', dates: p ? fmtDate(p.start) + (p.end && p.end !== p.start ? ' → ' + fmtDate(p.end) : '') : '' };
+  });
+  return out;
+}
+async function boxFeedPush() {
+  if (boxFeedState.busy || !replyActive() || (replyState.version || 0) < 33 || !isAutoLeader()) return;
+  const f = boxFeed(); if (!Object.keys(f).length && boxFeedState.hash === null) return; const h = JSON.stringify(f); if (h === boxFeedState.hash) return;
+  let last = null; try { last = localStorage.getItem('ip_box_hash'); } catch (e) { /* */ } const sig = String(h.length) + ':' + simpleHash(h);
+  if (last === sig && boxFeedState.hash === null) { boxFeedState.hash = h; return; }
+  boxFeedState.busy = true;
+  try { const j = await withTimeout(remotePost({ action: 'casefeed', key: ensureReplyKey(), cases: f }), 60000); if (j && j.ok) { boxFeedState.hash = h; try { localStorage.setItem('ip_box_hash', sig); } catch (e) { /* */ } } }
+  catch (e) { /* nouvel essai à la prochaine minute */ } finally { boxFeedState.busy = false; }
+}
+setTimeout(() => { boxFeedPush(); setInterval(boxFeedPush, 60000); }, 30000);
 
 ;
 /* js/dash.js */
@@ -12452,7 +12545,7 @@ function exportPDF(p, screens) {
 
 /* =====================================================================
    ÉVÉNEMENTS GLOBAUX
-   ===================================================================== */Object.assign(actions, recuActions, clientActions, devisActions, factureActions, photoActions, spaceActions, materielActions, dashActions, pushActions, { projNewClient() { readProjectModal(); ui.projDraft = ui.edit; clientActions.clientNew({ dataset: { back: 'project' } }); } }, teamActions, replyActions, sceneActions, octoActions, decorActions, powerActions, rentmanActions, boardActions, boardMapActions, visualsActions, decoActions, linkActions, archActions, venueActions, prodFileActions, customActions, espaceActions, journalRecoverActions, updateActions, { async moveDataLocal() { try { const r = await window.desktop.moveData(Store.serialize()); Store.path = r.path; Store.onedrive = false; document.getElementById('dataPath').textContent = r.path; closeModal(); await Store.saveNow(); render(); toast('Données déplacées sur ce PC ✔ ' + r.dir); } catch (e) { toast('Déplacement impossible : ' + e.message, 'bad'); } } }, roadmapActions, calActions, pagesActions, accountActions, syncActions);
+   ===================================================================== */Object.assign(actions, flightActions, recuActions, clientActions, devisActions, factureActions, photoActions, spaceActions, materielActions, dashActions, pushActions, { projNewClient() { readProjectModal(); ui.projDraft = ui.edit; clientActions.clientNew({ dataset: { back: 'project' } }); } }, teamActions, replyActions, sceneActions, octoActions, decorActions, powerActions, rentmanActions, boardActions, boardMapActions, visualsActions, decoActions, linkActions, archActions, venueActions, prodFileActions, customActions, espaceActions, journalRecoverActions, updateActions, { async moveDataLocal() { try { const r = await window.desktop.moveData(Store.serialize()); Store.path = r.path; Store.onedrive = false; document.getElementById('dataPath').textContent = r.path; closeModal(); await Store.saveNow(); render(); toast('Données déplacées sur ce PC ✔ ' + r.dir); } catch (e) { toast('Déplacement impossible : ' + e.message, 'bad'); } } }, roadmapActions, calActions, pagesActions, accountActions, syncActions);
 
 function bindEvents() {
   document.addEventListener('click', (e) => {
@@ -12479,6 +12572,7 @@ function bindEvents() {
     if (facturesChange(t)) return;
     if (photosChange(t)) return;
     if (recusChange(t)) return;
+    if (flightsChange(t)) return;
     if (materielChange(t)) return;
     if (dashChange(t)) return;
     if (teamChange(t)) return;
