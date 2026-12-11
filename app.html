@@ -564,7 +564,7 @@ window.addEventListener('load', () => {
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.24.0';
+const APP_VERSION = '4.25.0';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -2523,7 +2523,7 @@ function replySetupHTML() {
     ${step(3, 'Déployer', `En haut à droite : <b>Déployer → Nouveau déploiement</b> → roue ⚙ → <b>Application Web</b>.<br>Exécuter en tant que : <b>Moi</b> · Qui a accès : <b>Tout le monde</b> → <b>Déployer</b>.`)}
     ${step(4, 'Autoriser', `Google demande l'autorisation : choisissez votre compte → « Paramètres avancés » → « Accéder à Impulsion LED (non sécurisé) » → Autoriser. C'est normal : c'est votre propre script.`)}
     ${step(5, 'Coller l\'adresse de l\'application Web', `Copiez l'URL qui se termine par <code>/exec</code> et collez-la ici :
-      <div class="row" style="margin-top:8px"><input class="grow" id="replyUrlInput" value="${esc(st.replyUrl || '')}" placeholder="https://script.google.com/macros/s/…/exec"><button class="primary" data-act="replySave">Enregistrer et tester</button></div>`)}
+      <div class="row" style="margin-top:8px"><input class="grow" id="replyUrlInput" value="${esc(st.replyUrl || '')}" placeholder="https://script.google.com/macros/s/…/exec"><button class="primary" data-act="replySave">Enregistrer et tester</button></div>${replyActive() ? '<div class="tiny" style="margin-top:6px"><a data-act="moveOpen" style="cursor:pointer">🔀 Passer le script sur un autre compte Google (déménagement guidé, sans rien perdre)</a></div>' : ''}`)}
     <div class="alert" style="margin-top:12px"><b>« Fonction de script introuvable : doGet » ?</b><br>
       Le code n'était pas enregistré au moment du déploiement. Dans l'éditeur Apps Script :<br>
       1. Vérifiez que le code est bien collé (il commence par <code>/**</code>, sinon recollez-le) et faites <b>Ctrl+S</b>.<br>
@@ -2539,6 +2539,11 @@ const replyActions = {
   async replySave() {
     const v = document.getElementById('replyUrlInput').value.trim();
     if (!REPLY_URL_RE.test(v)) return toast('L\'adresse doit ressembler à https://script.google.com/macros/s/…/exec', 'warn');
+    const cur = String(Store.db.settings.replyUrl || '').trim();
+    if (replyActive() && cur && v !== cur && typeof moveActions !== 'undefined') { // nouvelle adresse = autre script : on déménage proprement (sinon les autres PC et les liens seraient perdus)
+      if (confirm('C\'est une autre adresse de script que celle utilisée actuellement.\n\nPour changer de compte Google sans rien perdre (autres PC, liens des techniciens, données), utilisez le déménagement guidé.\n\nOK = déménagement guidé · Annuler = ne rien changer')) return moveActions.moveOpen({ dataset: { url: v } });
+      document.getElementById('replyUrlInput').value = cur; return;
+    }
     Store.db.settings.replyUrl = v; Store.save(); render(); await replyActions.replyTest();
   },
   async replyTest() {
@@ -6615,6 +6620,7 @@ function syncErr(e) {
 }
 async function syncCycle(manual) {
   if (!syncOn()) return;
+  if (syncState.hold && !syncState.holdPass) return; // déménagement du relais en cours
   if (syncState.busy) { syncState.again = true; return; }
   syncState.busy = true; clearTimeout(syncState.pushTimer);
   const cfg = syncCfg(); let changed = false;
@@ -6800,6 +6806,138 @@ const syncActions = {
   async syncCopyScript() { await heavyReady(); copyText(replyScript()); toast('Code du script v9 copié ✔ — collez-le dans Apps Script, Ctrl+S, puis Nouvelle version'); },
   syncNow() { syncCycle(true); },
   syncOff() { if (!confirm('Arrêter le partage sur ce PC ? Ce PC garde sa copie des données mais ne recevra plus les modifications des autres.')) return; syncCfg().on = false; Store.saveNow(); render(); userChip(); }
+};
+
+;
+/* js/relaymove.js */
+/* =====================================================================
+   DÉMÉNAGEMENT DU RELAIS GOOGLE (v4.25) — passer le script sur un autre compte Google
+   sans rien perdre :
+   1. on vérifie le nouveau script (même clé, version à jour) ;
+   2. on récupère tout ce qui attend encore sur l'ancien (réponses, photos, tickets, factures…) ;
+   3. on laisse sur l'ancien relais un « faire suivre » : les autres PC et les téléphones
+      basculent tout seuls sur la nouvelle adresse à leur prochain partage ;
+   4. on envoie toutes les données sur le nouveau, puis on republie espaces techniciens, accès,
+      feuilles de route, devis et factures en ligne (mêmes liens), et les pages GitHub.
+   ===================================================================== */
+const moveState = { busy: false, log: [], done: false, url: '' };
+function moveLog(t, cls) { moveState.log.push({ t, cls: cls || '' }); const el = document.getElementById('mvLog'); if (el) { el.innerHTML = moveLogHTML(); el.scrollTop = el.scrollHeight; } }
+const moveLogHTML = () => moveState.log.map((l) => `<div class="${l.cls === 'bad' ? 'warn' : l.cls === 'ok' ? '' : 'muted'}" style="${l.cls === 'bad' ? 'color:var(--bad)' : l.cls === 'ok' ? 'color:var(--ok, #3ccf8e)' : ''}">${esc(l.t)}</div>`).join('');
+async function rawCall(url, obj, get) {
+  let txt;
+  if (get) { const u = url + '?' + new URLSearchParams(obj).toString(); txt = window.desktop && window.desktop.remoteGet ? await window.desktop.remoteGet(u) : await (await fetch(u, { redirect: 'follow' })).text(); }
+  else { const body = JSON.stringify(obj); txt = window.desktop && window.desktop.remotePost ? await window.desktop.remotePost(url, body) : await (await fetch(url, { method: 'POST', body, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow' })).text(); }
+  let j; try { j = JSON.parse(txt); } catch (e) {
+    if (/Authorization is required|autorisation est requise|Autorisation requise|requires authorization/i.test(txt)) throw new Error('le nouveau script demande une autorisation : dans Apps Script, exécutez « autoriserTout » et acceptez');
+    if (/introuvable|not found|doGet|doPost/i.test(txt)) throw new Error('script introuvable à cette adresse : enregistrez le code (Ctrl+S) puis redéployez');
+    throw new Error('réponse inattendue de Google (vérifiez l\'accès « Tout le monde » du déploiement)');
+  }
+  if (!j.ok) throw new Error(j.error || 'erreur du script'); return j;
+}
+function moveModalHTML(prefill) {
+  const st = Store.db.settings; const others = syncOn() ? syncOthers() : [];
+  return `<div id="mvBox"><h2>🔀 Changer de compte Google</h2>
+    <div class="small">Le relais (script Google) qui partage les données entre les PC, publie les pages des techniciens et range les fichiers passe sur un <b>autre compte Google</b>. Rien n'est perdu et les liens déjà envoyés continuent de marcher.</div>
+    <ol class="small" style="line-height:1.7;margin:10px 0 0 18px">
+      <li>Connecté au <b>nouveau compte Google</b>, sur script.google.com : <b>Nouveau projet</b>, collez le code (<a data-act="replyCopy" style="cursor:pointer">📋 copier le code</a>), <b>Ctrl+S</b>.</li>
+      <li>Choisissez la fonction <b>autoriserTout</b> → ▶ <b>Exécuter</b> → acceptez (Paramètres avancés → Accéder).</li>
+      <li><b>Déployer → Nouveau déploiement</b> → ⚙ Application Web · Exécuter en tant que : <b>Moi</b> · Accès : <b>Tout le monde</b> → Déployer, copiez l'adresse <b>…/exec</b>.</li>
+      <li>Collez-la ci-dessous et lancez le déménagement.</li></ol>
+    <div class="row" style="margin-top:10px"><input class="grow" id="mvUrl" value="${esc(prefill || moveState.url || '')}" placeholder="https://script.google.com/macros/s/…/exec" ${moveState.busy || moveState.done ? 'disabled' : ''}><button class="primary" data-act="moveGo" ${moveState.busy || moveState.done ? 'disabled' : ''}>${moveState.busy ? 'En cours…' : 'Lancer le déménagement'}</button></div>
+    <div class="tiny muted" style="margin-top:6px">Adresse actuelle : ${esc(st.replyUrl || '—')}${others.length ? ` · ${others.length} autre(s) poste(s) connecté(s) : ils suivront automatiquement` : ''}</div>
+    <div id="mvLog" class="small" style="margin-top:10px;max-height:260px;overflow:auto;line-height:1.6;background:var(--bg2, #0c1418);border-radius:8px;padding:${moveState.log.length ? '10px' : '0'}">${moveLogHTML()}</div>
+    ${moveState.done ? moveAfterHTML() : ''}
+    <div class="modal-actions"><button data-act="closeModal" ${moveState.busy ? 'disabled' : ''}>${moveState.done ? 'Terminer' : 'Fermer'}</button></div></div>`;
+}
+function moveAfterHTML() {
+  return `<div class="card" style="margin-top:12px;border-color:var(--accent)"><b>Encore à faire</b><ol class="small" style="line-height:1.7;margin:8px 0 0 18px">
+    <li>Dans le <b>nouveau</b> script, exécutez une fois <b>activerNotifications</b> (notifications téléphone) et <b>activerBoiteMail</b> (factures reçues sur gestion@).</li>
+    <li>Demandez la redirection de <b>gestion@impulsion-groupe.com</b> vers l'adresse du nouveau compte Google.</li>
+    <li>Laissez l'<b>ancien</b> script en place 2 à 3 semaines (un PC éteint pendant les vacances y retrouvera la nouvelle adresse), puis dans l'ancien compte : exécutez <b>desactiverNotifications</b> et <b>desactiverBoiteMail</b>, supprimez le projet Apps Script, la feuille « Impulsion LED – Réponses techniciens » et le dossier « Impulsion – Sauvegardes » (ils contiennent une copie de toutes les données).</li>
+    <li>Les photos, tickets et documents déjà envoyés restent dans le Drive de l'ancien compte : dans Google Drive, partagez les dossiers « Impulsion – Photos & tickets », « Impulsion LED – Fichiers techniques » et « Impulsion – Factures reçues » avec le nouveau compte et <b>transférez-en la propriété</b> (les liens restent les mêmes).</li></ol></div>`;
+}
+const moveRedraw = () => { if (document.getElementById('mvBox')) { const v = (document.getElementById('mvUrl') || {}).value; openModal(moveModalHTML(v)); } };
+async function moveWait(pred, ms) { const t0 = Date.now(); while (!pred() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 300)); }
+async function relayMove(newUrl) {
+  const st = Store.db.settings; const key = ensureReplyKey();
+  if (!REPLY_URL_RE.test(newUrl)) throw new Error('l\'adresse doit ressembler à https://script.google.com/macros/s/…/exec');
+  const resume = newUrl === st.replyUrl.trim() && !!st.relayFrom; const oldUrl = resume ? st.relayFrom : st.replyUrl.trim();
+  if (newUrl === oldUrl) throw new Error('c\'est déjà l\'adresse actuelle');
+  if (resume) moveLog('Reprise d\'un déménagement commencé : on reprend à l\'envoi des données.');
+  // 1. nouveau script
+  moveLog('1/6 · Vérification du nouveau script…');
+  const ping = await withTimeout(rawCall(newUrl, { action: 'ping', key }, true), 90000);
+  if ((ping.version || 0) < gsLatest()) throw new Error(`le nouveau script est en v${ping.version || '?'} : recopiez le code de l'application (v${gsLatest()}), Ctrl+S, puis Déployer → Gérer les déploiements → Nouvelle version`);
+  const g0 = await withTimeout(rawCall(newUrl, Object.assign({ action: 'dbget', rev: -1 }, syncMeta())), 120000);
+  if (!resume && g0.rev > 0 && g0.data && !confirm('Le nouveau script contient déjà des données partagées (déménagement déjà commencé ?). Les fusionner avec celles de ce PC et continuer ?')) throw new Error('annulé');
+  moveLog(`✔ Nouveau script v${ping.version} joignable, même clé`, 'ok');
+  if (!resume) {
+  // 2. tout ce qui attend sur l'ancien
+  moveLog('2/6 · Récupération de ce qui attend encore sur l\'ancien script…');
+  const pulls = [['réponses des techniciens', () => syncReplies(true)], ['indisponibilités', () => indispoPull(true)], ['photos, tickets, factures des techniciens', () => upPull(true)], ['opérations des accès (compta…)', () => spaceOpsPull()], ['réponses aux devis', () => quoteRepliesPull()]];
+  if (typeof boxPull === 'function' && (replyState.version || 0) >= 32) pulls.push(['factures reçues par mail', () => boxPull(false)]);
+  for (const [l, f] of pulls) { try { await withTimeout(Promise.resolve(f()), 90000); moveLog(`✔ ${l}`, 'ok'); } catch (e) { moveLog(`⚠ ${l} : ${e.message} (pas bloquant)`, 'bad'); } }
+  // 3. dernier partage sur l'ancien + « faire suivre »
+  moveLog('3/6 · Dernier partage sur l\'ancien script et adresse de suivi pour les autres postes…');
+  if (syncOn()) {
+    await moveWait(() => !syncState.busy, 60000); syncState.holdPass = true; await syncCycle(true); await moveWait(() => !syncState.busy, 120000); syncState.holdPass = false;
+    const cfg = syncCfg(); let okOld = false; st.replyUrl = newUrl; st.relayMovedAt = new Date().toISOString(); st.relayFrom = oldUrl;
+    for (let k = 0; k < 4 && !okOld; k++) {
+      try {
+        const put = await withTimeout(rawCall(oldUrl, Object.assign({ action: 'dbput', baseRev: cfg.rev || 0, data: syncView(Store.db) }, syncMeta())), 240000);
+        if (put.conflict) { st.replyUrl = oldUrl; syncState.holdPass = true; await syncCycle(true); await moveWait(() => !syncState.busy, 120000); syncState.holdPass = false; st.replyUrl = newUrl; continue; }
+        okOld = true;
+      } catch (e) { if (k === 3) { st.replyUrl = oldUrl; throw new Error('ancien script injoignable pour le dernier partage : ' + e.message); } await new Promise((r) => setTimeout(r, 3000)); }
+    }
+    if (!okOld) { st.replyUrl = oldUrl; throw new Error('l\'ancien script change sans arrêt (un autre PC modifie en même temps) : réessayez dans une minute'); }
+    moveLog('✔ Les autres PC et téléphones basculeront tout seuls sur la nouvelle adresse à leur prochain partage', 'ok');
+  } else { st.replyUrl = newUrl; st.relayMovedAt = new Date().toISOString(); st.relayFrom = oldUrl; moveLog('Partage entre PC non activé : seul ce poste est concerné'); }
+  }
+  // 4. bascule + envoi des données
+  moveLog('4/6 · Envoi de toutes les données sur le nouveau script…');
+  replyState.version = ping.version; replyState.error = null;
+  if (syncOn()) { const cfg = syncCfg(); cfg.rev = 0; cfg.base = null; Store.save(); await moveWait(() => !syncState.busy, 60000); syncState.holdPass = true; await syncCycle(true); await moveWait(() => !syncState.busy, 240000); syncState.holdPass = false; if (syncState.error) throw new Error('envoi sur le nouveau script : ' + syncState.error); }
+  Store.saveNow && Store.saveNow(); moveLog('✔ Données partagées sur le nouveau script', 'ok');
+  // 5. republication (mêmes liens)
+  moveLog('5/6 · Republication des pages des techniciens, accès, feuilles de route, devis et factures…');
+  try { localStorage.removeItem('ip_nf_hash'); localStorage.removeItem('ip_box_hash'); } catch (e) { /* */ }
+  if (typeof nfFeedState !== 'undefined') nfFeedState.hash = null; if (typeof boxFeedState !== 'undefined') boxFeedState.hash = null;
+  const L = localInfo(); L.spaces = {}; if (typeof espaceHashes === 'function') { const H = espaceHashes(); Object.keys(H).forEach((k) => delete H[k]); }
+  let n = 0; const fail = [];
+  const step = async (label, fn) => { try { await withTimeout(Promise.resolve(fn()), 120000); n++; } catch (e) { fail.push(label + ' : ' + e.message); } };
+  if (typeof espaceSync === 'function') await step('espaces techniciens', () => espaceSync(true));
+  if (typeof spacesSync === 'function') await step('accès compta / commercial / stock', () => spacesSync(true));
+  const lim = addDays(todayISO(), -45);
+  for (const p of Store.db.projects) {
+    const rm = p.roadmap; if (rm && rm.token && rm.publishedAt && (p.end || p.start || '') >= lim) { rm.pubHash = ''; await step('feuille de route ' + p.name, () => publishRoadmap(p)); }
+    const q = p.quote; if (q && q.online && q.online.token && p.status !== 'annule' && (p.end || p.start || '9') >= lim) await step('devis ' + p.name, () => quoteOnline(p));
+    for (const r of p.crew || []) if (r.token && r.status === 'attente' && r.regHash) { r.regHash = ''; await step('demande ' + p.name, () => ensureRegistered(r, p, r.kind === 'option' ? 'option' : 'booking')); }
+  }
+  for (const inv of (typeof invoices === 'function' ? invoices() : [])) if (inv.online && inv.online.token && inv.status === 'emise' && (inv.date || '') >= addDays(todayISO(), -400)) { inv.online.h = ''; await step('facture ' + (inv.number || ''), () => invOnline(inv)); }
+  Store.save(); moveLog(`✔ Republication faite${fail.length ? ` · ${fail.length} élément(s) à refaire plus tard (automatique)` : ''}`, fail.length ? 'bad' : 'ok'); fail.slice(0, 5).forEach((f) => moveLog('⚠ ' + f, 'bad'));
+  // 6. pages GitHub
+  moveLog('6/6 · Pages GitHub (liens des techniciens et application téléphone)…');
+  if (st.pagesUrl) {
+    if (typeof canGhPublish === 'function' && canGhPublish()) {
+      try { localInfo().ghPublished = ''; await ghPublishAll(false); moveLog('✔ Pages republiées sur GitHub, vérification (1 à 3 min)…', 'ok');
+        let ok = false; for (let k = 0; k < 9 && !ok; k++) { await new Promise((r) => setTimeout(r, 20000)); try { await pagesActions.pagesTest(true); ok = pagesActive(); } catch (e) { /* GitHub met à jour */ } }
+        if (ok && typeof espaceSync === 'function') { try { await withTimeout(espaceSync(true), 180000); } catch (e) { /* refait automatiquement */ } }
+        moveLog(ok ? '✔ Pages GitHub à jour : les liens envoyés marchent avec le nouveau script' : '⚠ GitHub n\'a pas encore mis la page à jour : dans quelques minutes, « Liens sans erreur Google » → « Enregistrer et tester »', ok ? 'ok' : 'bad');
+      } catch (e) { moveLog('⚠ Publication GitHub : ' + e.message + ' — à refaire : « Liens sans erreur Google » → pack (zip) → déposer index.html et app.html', 'bad'); }
+    } else moveLog('⚠ À faire tout de suite : Équipe → Réponses en 1 clic → « Liens sans erreur Google » → Télécharger le pack (zip), déposez index.html et app.html sur GitHub, puis « Enregistrer et tester ». Les espaces des techniciens se republient alors tout seuls.', 'bad');
+  } else moveLog('Pas de pages GitHub configurées : rien à faire');
+  moveLog('🎉 Déménagement terminé.', 'ok');
+}
+const moveActions = {
+  moveOpen(el) { if (!moveState.busy) { moveState.log = []; moveState.done = false; } openModal(moveModalHTML((el && el.dataset.url) || '')); },
+  async moveGo() {
+    const v = document.getElementById('mvUrl').value.trim(); moveState.url = v;
+    if (!confirm('Lancer le déménagement vers ce nouveau script ?\n\nGardez l\'application ouverte jusqu\'à la fin (quelques minutes).')) return;
+    moveState.busy = true; moveState.log = []; syncState.hold = true; moveRedraw();
+    try { await relayMove(v); moveState.done = true; toast('Déménagement du relais terminé ✔'); }
+    catch (e) { moveLog('✕ Arrêté : ' + e.message + ' — rien n\'a été perdu, vous pouvez relancer.', 'bad'); toast(e.message, 'bad'); }
+    finally { moveState.busy = false; syncState.hold = false; syncState.holdPass = false; moveRedraw(); render(); }
+  }
 };
 
 ;
@@ -12545,7 +12683,7 @@ function exportPDF(p, screens) {
 
 /* =====================================================================
    ÉVÉNEMENTS GLOBAUX
-   ===================================================================== */Object.assign(actions, flightActions, recuActions, clientActions, devisActions, factureActions, photoActions, spaceActions, materielActions, dashActions, pushActions, { projNewClient() { readProjectModal(); ui.projDraft = ui.edit; clientActions.clientNew({ dataset: { back: 'project' } }); } }, teamActions, replyActions, sceneActions, octoActions, decorActions, powerActions, rentmanActions, boardActions, boardMapActions, visualsActions, decoActions, linkActions, archActions, venueActions, prodFileActions, customActions, espaceActions, journalRecoverActions, updateActions, { async moveDataLocal() { try { const r = await window.desktop.moveData(Store.serialize()); Store.path = r.path; Store.onedrive = false; document.getElementById('dataPath').textContent = r.path; closeModal(); await Store.saveNow(); render(); toast('Données déplacées sur ce PC ✔ ' + r.dir); } catch (e) { toast('Déplacement impossible : ' + e.message, 'bad'); } } }, roadmapActions, calActions, pagesActions, accountActions, syncActions);
+   ===================================================================== */Object.assign(actions, moveActions, flightActions, recuActions, clientActions, devisActions, factureActions, photoActions, spaceActions, materielActions, dashActions, pushActions, { projNewClient() { readProjectModal(); ui.projDraft = ui.edit; clientActions.clientNew({ dataset: { back: 'project' } }); } }, teamActions, replyActions, sceneActions, octoActions, decorActions, powerActions, rentmanActions, boardActions, boardMapActions, visualsActions, decoActions, linkActions, archActions, venueActions, prodFileActions, customActions, espaceActions, journalRecoverActions, updateActions, { async moveDataLocal() { try { const r = await window.desktop.moveData(Store.serialize()); Store.path = r.path; Store.onedrive = false; document.getElementById('dataPath').textContent = r.path; closeModal(); await Store.saveNow(); render(); toast('Données déplacées sur ce PC ✔ ' + r.dir); } catch (e) { toast('Déplacement impossible : ' + e.message, 'bad'); } } }, roadmapActions, calActions, pagesActions, accountActions, syncActions);
 
 function bindEvents() {
   document.addEventListener('click', (e) => {
