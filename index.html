@@ -558,12 +558,28 @@ function upSend() {
 /* ---------- v4.20 : signaler une anomalie depuis le QR code d'un flight / d'une dalle ---------- */
 var QRN = { cat: 'panne', note: '', file: null, busy: false, done: false };
 var QRN_CATS = [['panne', '🔴 Panne / casse'], ['abime', '🟠 Abîmé / à vérifier'], ['manquant', '❓ Manquant / incomplet'], ['autre', '💬 Autre remarque']];
+/* v4.24 : contenu des flights (câblage…) affiché en scannant le QR code */
+var QCASE = { code: '', st: 0, c: null };
+function qrCaseHTML() {
+  if (QCASE.st === 1) return '<div class="card muted" style="font-size:13px">Chargement du contenu…</div>';
+  var x = QCASE.c; if (!x) return '';
+  var e2 = function (t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (m) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]; }); };
+  var it = x.items || []; var tot = it.reduce(function (a, r) { return a + Number(r[0] || 0); }, 0);
+  var h = '<div class="card" style="text-align:left;border-left:4px solid #19a6cc"><div style="font-size:20px;font-weight:800">📦 ' + e2(x.name) + '</div>';
+  if (x.proj) h += '<div style="margin-top:4px;color:#19a6cc;font-weight:700">' + e2(x.proj) + (x.dates ? ' <span class="muted" style="font-weight:400">· ' + e2(x.dates) + '</span>' : '') + '</div>';
+  h += '<div class="muted" style="margin-top:4px;font-size:13px">' + (it.length ? it.length + ' ligne(s) · ' + tot + ' pièce(s)' : 'Flight vide') + '</div>';
+  if (it.length) h += '<div style="margin-top:10px">' + it.map(function (r) { return '<div style="display:flex;gap:12px;align-items:baseline;padding:9px 0;border-top:1px solid #22323b;font-size:17px"><b style="min-width:44px;text-align:right;color:#19a6cc">' + e2(r[0]) + '×</b><span>' + e2(r[1]) + '</span></div>'; }).join('') + '</div>';
+  if (x.note) h += '<div style="margin-top:10px;padding:10px;border-radius:10px;background:#16222a;font-size:15px">📝 ' + e2(x.note) + '</div>';
+  if (x.upd) h += '<div class="muted" style="margin-top:10px;font-size:12px">Contenu noté le ' + new Date(x.upd).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + (x.by ? ' par ' + e2(x.by) : '') + '</div>';
+  return h + '</div>';
+}
 function qrNoteDraw(code, esp) {
   var app = document.getElementById('app'); var c = String(code).replace(/[^A-Za-z0-9-]/g, '');
+  if (QCASE.code !== c) { QCASE = { code: c, st: 1, c: null }; api({ action: 'case', q: c, e: esp || '' }).then(function (j) { QCASE.st = 2; QCASE.c = j && j.ok ? j.c : null; if (!QRN.busy) qrNoteDraw(code, esp); }).catch(function () { QCASE.st = 2; if (!QRN.busy) qrNoteDraw(code, esp); }); }
   var lost = '<div class="card"><div class="big">📦</div><b>Matériel ' + c + '</b><br>Propriété de <b>' + COMPANY.replace(/[<>&]/g, '') + '</b>.<br><span class="muted">Vous l’avez trouvé ? Merci de nous prévenir' + (PHONE ? ' : <a href="tel:' + PHONE.replace(/[^0-9+]/g, '') + '">' + PHONE.replace(/[<>&]/g, '') + '</a>' : '') + '.</span></div>';
-  if (!esp) { app.innerHTML = lost + '<div class="card muted" style="font-size:13px">Vous êtes technicien ? Ouvrez une fois votre lien « Mes bookings » sur ce téléphone : vous pourrez ensuite signaler une anomalie en scannant le QR code.</div>'; return; }
+  if (!esp) { app.innerHTML = qrCaseHTML() + lost + '<div class="card muted" style="font-size:13px">Vous êtes technicien ? Ouvrez une fois votre lien « Mes bookings » sur ce téléphone : vous pourrez ensuite signaler une anomalie en scannant le QR code.</div>'; return; }
   if (QRN.done) { app.innerHTML = '<div class="card done"><div class="big">✅</div><b>Signalement envoyé</b><br><span class="muted">Matériel ' + c + ' — merci, le bureau est prévenu.</span><br><br><button class="e-b" onclick="QRN={cat:\'panne\',note:\'\',file:null,busy:false,done:false};qrNoteDraw(\'' + c + '\',\'' + esp + '\')">Faire un autre signalement</button></div>'; return; }
-  var h = '<div class="card"><b style="font-size:18px">📦 Matériel ' + c + '</b><div class="muted" style="margin-top:4px">Signaler une anomalie au bureau</div>';
+  var h = qrCaseHTML() + '<div class="card"><b style="font-size:18px">' + (QCASE.c ? '⚠ Un problème avec ce flight ?' : '📦 Matériel ' + c) + '</b><div class="muted" style="margin-top:4px">Signaler une anomalie au bureau' + (QCASE.c ? ' (câble manquant, abîmé…)' : '') + '</div>';
   h += '<div class="e-chips" style="margin-top:12px">' + QRN_CATS.map(function (x) { return '<button class="e-chip" data-qrc="' + x[0] + '" style="cursor:pointer;' + (QRN.cat === x[0] ? 'background:#19a6cc;color:#06131a;border-color:#19a6cc' : 'background:#16222a;color:#e9f0f3;border-color:#2f4552') + '">' + x[1] + '</button>'; }).join('') + '</div>';
   h += '<div class="e-l">Commentaire</div><textarea id="qrNote" rows="4" style="width:100%;box-sizing:border-box;border-radius:10px;border:1px solid #2f4552;background:#0c1418;color:#e9f0f3;padding:10px;font-size:16px" placeholder="Ex. 2 modules HS en bas à gauche, câble data abîmé…">' + String(QRN.note).replace(/[<>&]/g, '') + '</textarea>';
   h += '<label class="e-b" style="display:block;margin-top:10px;cursor:pointer;text-align:center">📸 ' + (QRN.file ? 'Photo ajoutée ✔ (changer)' : 'Ajouter une photo (facultatif)') + '<input type="file" accept="image/*" capture="environment" id="qrPhoto" style="display:none"></label>';
