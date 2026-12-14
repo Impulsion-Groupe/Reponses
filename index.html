@@ -200,6 +200,16 @@ function indSave() {
     IND.days = days; IND.edit = false; IND.msg = '✔ Merci ! C\'est transmis : vous ne serez pas sollicité ces jours-là.'; runEspace(ESP);
   }).catch(function (e) { alert('Oups, pas envoyé : ' + ((e && e.message) || e)); if (b) { b.disabled = false; b.textContent = 'Envoyer'; } });
 }
+var CALS = false;
+function calSub() {
+  var https = API + "?action=ics&e=" + encodeURIComponent(E); var webcal = "webcal://" + https.replace(/^https:[/][/]/, "");
+  var h = '<div class="e-h"><h2>📅 Mon planning dans mon agenda</h2></div><div class="e-card" style="border-left-color:#19a6cc">';
+  if (!CALS) return h + '<div class="e-l" style="color:#8ba2ae">Vos bookings et options apparaissent tout seuls dans l’agenda de votre téléphone, mis à jour automatiquement. Aucun email.</div><div class="e-btns"><button class="e-b" onclick="CALS=true;runEspace(ESP)">Configurer (une seule fois)</button></div></div>';
+  h += '<div style="display:grid;gap:8px;margin-top:10px"><a class="e-b go" style="display:block;text-align:center;text-decoration:none" href="' + webcal + '">🍏 iPhone / Mac (Calendrier)</a><a class="e-b go" style="display:block;text-align:center;text-decoration:none" href="https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(webcal) + '" target="_blank">📆 Google Agenda</a><button class="e-b" onclick="calCopy()">📋 Copier le lien (Outlook, autre)</button></div>';
+  h += '<div class="e-l" style="color:#8ba2ae;font-size:13px">• iPhone : touchez le bouton puis « S’abonner ».<br>• Android / Google Agenda : ouvrez le lien Google Agenda (si besoin dans Chrome, version ordinateur), puis « Ajouter ». L’agenda apparaît ensuite dans l’appli Google Agenda.<br>• Outlook : Ajouter un calendrier → À partir d’Internet → collez le lien.<br>Google peut mettre quelques heures à afficher un changement : cette page reste la référence.</div>';
+  return h + '<div class="e-btns"><button class="e-b" onclick="CALS=false;runEspace(ESP)">Fermer</button></div></div>';
+}
+function calCopy() { var u = API + "?action=ics&e=" + encodeURIComponent(E); if (navigator.clipboard) navigator.clipboard.writeText(u).then(function () { alert("Lien copié ✔"); }, function () { prompt("Copiez ce lien :", u); }); else prompt("Copiez ce lien :", u); }
 var ESP = null;
 function runEspace(X) { ESP = X;
   var d = X.d || {}; var items = d.items || []; var app = document.getElementById('app');
@@ -207,7 +217,7 @@ function runEspace(X) { ESP = X;
   var grp = function (st, title) { var l = items.filter(function (i) { return i.status === st; }); return l.length ? '<div class="e-h"><h2>' + title + ' (' + l.length + ')</h2></div>' + l.map(espaceCard).join('') : ''; };
   var h = '<div class="e-h"><div style="font-size:20px">Salut ' + esc2(d.name || '') + ' 👋</div><button class="e-ref" onclick="location.reload()">↻</button></div>';
   if (!standalone && !ls('ip-espace-inst')) h += '<div class="e-inst">📱 <b>Ajoutez cette page à votre écran d\'accueil</b> pour l\'ouvrir comme une appli :<br>• iPhone (Safari) : bouton Partager ⬆️ → « Sur l\'écran d\'accueil »<br>• Android (Chrome) : menu ⋮ → « Installer l\'appli » ou « Ajouter à l\'écran d\'accueil »<br><a href="#" onclick="ls(\'ip-espace-inst\',\'1\');this.parentNode.remove();return false" style="color:#19a6cc">C\'est fait ✔</a></div>';
-  h += grp('attente', 'À répondre') + grp('option', 'Options') + grp('valide', 'Mes bookings validés') + indSection(d);
+  h += grp('attente', 'À répondre') + grp('option', 'Options') + grp('valide', 'Mes bookings validés') + indSection(d); h += calSub();
   if (!items.length) h += '<div class="e-empty">🌤️<br>Aucun booking à venir pour l\'instant.<br><span style="font-size:14px">Cette page se met à jour toute seule.</span></div>';
   h += '<div class="e-foot">Mis à jour ' + (d.updatedAt ? new Date(d.updatedAt).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '') + '</div>';
   app.innerHTML = h;
