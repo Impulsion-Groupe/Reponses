@@ -564,7 +564,7 @@ window.addEventListener('load', () => {
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.25.0';
+const APP_VERSION = '4.27.0';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -686,6 +686,8 @@ const MIGRATIONS = {
   2: (db) => db
 };
 function migrate(db) {
+  // v4.26 : plus aucun email aux techniciens (invitations d'agenda) — tout est dans leur espace
+  if (db.settings && !db.settings.calOffV426) { db.settings.calSync = 'off'; db.settings.calOffV426 = true; }
   if (!db || typeof db !== 'object') return emptyDB();
   db.schemaVersion = db.schemaVersion || 1;
   while (db.schemaVersion < SCHEMA_VERSION) {
@@ -5774,7 +5776,8 @@ async function syncCalendars(manual) {
       const rm = p.roadmap; if (!rm || !rm.publishedAt || !rm.token) continue;
       try { if (roadmapHash(p) !== rm.pubHash) { await publishRoadmap(p); changed = true; } } catch (e) { calState.pubError = e.message; }
     }
-    // 2) agendas des techniciens
+    // 2) agendas des techniciens — désactivé : on ne touche plus à rien (aucun email : ni invitation, ni mise à jour, ni annulation)
+    if (!calEnabled()) { if ((Store.db.calTrash || []).length) { Store.db.calTrash = []; changed = true; } if (manual) toast('Agenda des techniciens désactivé : aucun email envoyé'); return; }
     const items = []; const map = new Map();
     // changement de mode : on retire les événements de l'autre mode
     Store.db.calTrash = Store.db.calTrash || [];
@@ -5804,7 +5807,7 @@ async function syncCalendars(manual) {
     const trash = (Store.db.calTrash || []).slice();
     if (trash.length) items.push({ id: '__trash', desired: null, ids: trash });
     if (!items.length) { if (manual) toast('Agendas déjà à jour ✔'); return; }
-    const j = await withTimeout(remotePost({ action: 'cal', key: ensureReplyKey(), items }), 90000);
+    const j = await withTimeout(remotePost({ action: 'cal', key: ensureReplyKey(), items, silent: Store.db.settings.calMail !== true }), 90000);
     let ok = 0, ko = 0; changed = true;
     (j.results || []).forEach((res) => {
       if (res.id === '__trash') { if (!res.error) Store.db.calTrash = (Store.db.calTrash || []).filter((x) => !trash.includes(x)); return; }
@@ -5855,12 +5858,16 @@ function calSetupHTML() {
   const synced = calGroup() ? Store.db.projects.filter((p) => p.cal && (p.cal.ids || []).length).length : active.filter((r) => r.cal && (r.cal.ids || []).length).length;
   return `<div class="card" style="margin-top:16px"><div class="grid g2" style="align-items:start">
     <div><h3>📅 Agenda des techniciens</h3>
-      <div class="small" style="line-height:1.6">Quand un technicien est en option ou validé, un événement est créé dans votre agenda <b>« Impulsion – Bookings techniciens »</b> et il y est <b>invité par email</b> : l'événement apparaît directement dans son Google Agenda (aussi Outlook / iCloud).
+      <div class="small" style="line-height:1.6">Quand un technicien est en option ou validé, un événement est créé dans votre agenda <b>« Impulsion – Bookings techniciens »</b> et le technicien y est <b>ajouté comme invité</b> : l'événement apparaît directement dans son Google Agenda, <b>sans email</b> (réglage ci-dessous). Autre possibilité sans rien activer ici : chaque technicien abonne son agenda à son planning depuis son espace (« 📅 Mon planning dans mon agenda »), avec quelques heures de décalage chez Google.<br>
       Il suit les changements : <span class="tag info">🟦 OPTION — …</span> → <span class="tag ok">✅ …</span>, dates modifiées, et il est supprimé si l'option est levée, s'il est indispo ou retiré du projet.</div>
       <label class="f" style="margin-top:12px">Créer les événements pour<select data-set="calSync">
-        <option value="off" ${calMode() === 'off' ? 'selected' : ''}>Désactivé</option>
+        <option value="off" ${calMode() === 'off' ? 'selected' : ''}>Désactivé — aucun email aux techniciens (recommandé)</option>
         <option value="valide" ${calMode() === 'valide' ? 'selected' : ''}>Les bookings validés uniquement</option>
         <option value="all" ${calMode() === 'all' ? 'selected' : ''}>Les options et les bookings validés</option></select></label>
+      <label class="f" style="margin-top:12px">Emails aux techniciens<select data-set="calMail">
+        <option value="" ${st.calMail !== true ? 'selected' : ''}>Aucun email — l'événement apparaît et se met à jour en silence (recommandé)</option>
+        <option value="1" ${st.calMail === true ? 'selected' : ''}>Invitation par email à chaque création / changement</option></select></label>
+      ${st.calMail !== true ? '<div class="tiny muted" style="margin-top:4px">Nécessite le service « Google Calendar API » dans le script (Apps Script → Services ➕ → Google Calendar API → Ajouter, puis Nouvelle version). Si un événement n\'apparaît pas chez un technicien : dans son Google Agenda → Paramètres → Paramètres des événements → « Ajouter les invitations à mon agenda » → « De tout le monde ».</div>' : ''}
       <label class="f" style="margin-top:12px">Organisation des événements<select data-set="calGroup">
         <option value="tech" ${!calGroup() ? 'selected' : ''}>Un événement par technicien — chacun n'est prévenu que de ce qui le concerne (recommandé)</option>
         <option value="project" ${calGroup() ? 'selected' : ''}>Un seul événement par projet avec toute l'équipe — chaque réponse prévient tout le monde</option></select></label>
@@ -12745,7 +12752,7 @@ function bindEvents() {
     if (t.dataset.pmo && s) { const o = pixOut(s); const k = t.dataset.pmo; o[k] = k === 'size' ? t.value : num(t.value); if (k === 'size' && t.value === 'custom') { o.w = pixOut(s).w; o.h = pixOut(s).h; } s.pixmap.out = o; Store.save(); return render(); }
     if (t.dataset.pm && s) { s.pixmap[t.dataset.pm] = t.type === 'checkbox' ? t.checked : t.value; Store.save(); return render(); }
     if (t.dataset.extra) { const ex = curProject().extras.find((x) => x.productId === t.dataset.extra); if (ex) ex.qty = Math.max(0, num(t.value)); Store.save(); return render(); }
-    if (t.dataset.set) { const k = t.dataset.set; const st = db().settings; st[k] = t.type === 'number' ? num(t.value) : (k === 'pdfLight' || k === 'waPaste') ? t.value === '1' : t.value; Store.save(); if (ui.view === 'team') { const y = $main().scrollTop; render(); $main().scrollTop = y; } return; }
+    if (t.dataset.set) { const k = t.dataset.set; const st = db().settings; st[k] = t.type === 'number' ? num(t.value) : (k === 'pdfLight' || k === 'waPaste' || k === 'calMail') ? t.value === '1' : t.value; Store.save(); if (ui.view === 'team') { const y = $main().scrollTop; render(); $main().scrollTop = y; } return; }
     if (t.dataset.setChk) { db().settings[t.dataset.setChk] = t.checked; Store.save(); return render(); }
   });
 }
