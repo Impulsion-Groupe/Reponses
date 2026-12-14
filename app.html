@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://data.geopf.fr https://recherche-entreprises.api.gouv.fr https://ntfy.sh; frame-src https:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://data.geopf.fr https://recherche-entreprises.api.gouv.fr https://ec.europa.eu https://photon.komoot.io https://ntfy.sh; frame-src https:">
 <title>Impulsion Prod</title>
 <!-- IMPULSION-APP-MOBILE-v2 : application complète (téléphone) -->
 <meta name="theme-color" content="#080d10"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Impulsion Prod"><link rel="apple-touch-icon" href="icon-192.png"><link rel="icon" href="icon-192.png">
@@ -501,7 +501,7 @@ const LOGO_DATA = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAl8AAADyCAYAAAB
   document.addEventListener('visibilitychange', ping);
   // v4.21.2 : les échanges avec Google passent d'abord directement par la fenêtre (rapide, sans PowerShell) ;
   // si la fenêtre ne peut pas lire la réponse (page d'erreur Google, site sans CORS), on repasse par le lanceur.
-  const DIRECT_RE = /^https:\/\/(script\.google\.com\/macros\/s\/[\w-]+\/exec|[\w-]+\.github\.io\/|ntfy\.sh\/|data\.geopf\.fr\/|recherche-entreprises\.api\.gouv\.fr\/)/;
+  const DIRECT_RE = /^https:\/\/(script\.google\.com\/macros\/s\/[\w-]+\/exec|[\w-]+\.github\.io\/|ntfy\.sh\/|data\.geopf\.fr\/|recherche-entreprises\.api\.gouv\.fr\/|ec\.europa\.eu\/taxation_customs\/|photon\.komoot\.io\/)/;
   const noDirect = {}; const netLast = { path: '' };
   const host = (u) => { try { return new URL(u).host; } catch (e) { return ''; } };
   async function viaDirect(url, opt, viaLauncher) {
@@ -564,7 +564,7 @@ window.addEventListener('load', () => {
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.27.1';
+const APP_VERSION = '4.28.0';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -7103,17 +7103,51 @@ async function extJSON(url) {
   if (window.desktop && window.desktop.remoteGet) return JSON.parse(await window.desktop.remoteGet(url));
   throw new Error('Service injoignable (connexion internet ?)');
 }
-async function searchAddress(q) {
+async function searchAddress(q, foreignOnly) {
   if (String(q || '').trim().length < 4) return [];
+  const fr = foreignOnly ? Promise.resolve([]) : searchAddressFR(q).catch(() => []); const ex = searchPhoton(q).catch(() => []);
+  const [a, b] = await Promise.all([fr, ex]); return a.slice(0, foreignOnly ? 0 : 5).concat(b.slice(0, a.length ? 3 : 6));
+}
+async function searchAddressFR(q) {
   const j = await extJSON('https://data.geopf.fr/geocodage/search?autocomplete=1&limit=6&q=' + encodeURIComponent(q));
   return (j.features || []).map((f) => { const p = f.properties || {}; return { label: p.label || '', address: p.name || '', zip: p.postcode || '', city: p.city || '', ctx: p.context || '', lon: (f.geometry || {}).coordinates ? f.geometry.coordinates[0] : null, lat: (f.geometry || {}).coordinates ? f.geometry.coordinates[1] : null }; });
 }
+/* v4.28 : sociétés étrangères (UE) par n° de TVA via VIES (Commission européenne), adresses étrangères via Photon (OpenStreetMap) */
+const EU_CC = { AT: 'Autriche', BE: 'Belgique', BG: 'Bulgarie', CY: 'Chypre', CZ: 'Tchéquie', DE: 'Allemagne', DK: 'Danemark', EE: 'Estonie', EL: 'Grèce', ES: 'Espagne', FI: 'Finlande', FR: 'France', HR: 'Croatie', HU: 'Hongrie', IE: 'Irlande', IT: 'Italie', LT: 'Lituanie', LU: 'Luxembourg', LV: 'Lettonie', MT: 'Malte', NL: 'Pays-Bas', PL: 'Pologne', PT: 'Portugal', RO: 'Roumanie', SE: 'Suède', SI: 'Slovénie', SK: 'Slovaquie', XI: 'Irlande du Nord' };
+function vatParse(q) {
+  let v = String(q || '').toUpperCase().replace(/[\s.\-]/g, '');
+  if (/^0?[01]\d{8,9}$/.test(v) && /^[01]\d{3}\.?\d{3}\.?\d{3}$/.test(String(q).trim().replace(/\s/g, ''))) v = 'BE' + v.padStart(10, '0'); // n° d'entreprise belge 0xxx.xxx.xxx
+  const m = v.match(/^([A-Z]{2})([0-9A-Z]{8,12})$/); if (!m || !EU_CC[m[1]]) return null; return { cc: m[1], num: m[2] };
+}
+function viesAddr(a, cc) {
+  const L = String(a || '').split(/\n|,(?=\s*\d{4})/).map((x) => x.trim()).filter((x) => x && x !== '---'); let zip = '', city = '', street = L.join(', ');
+  const last = L[L.length - 1] || ''; const m = last.match(/^(?:[A-Z]{1,2}-)?(\d{4,5}(?:\s?[A-Z]{2})?)\s+(.+)$/);
+  if (m) { zip = m[1]; city = m[2].replace(/\s*\(.*\)$/, ''); street = L.slice(0, -1).join(', '); }
+  const t = (x) => x.toLowerCase().replace(/(^|[\s\-'])\S/g, (c) => c.toUpperCase());
+  return { address: t(street), zip, city: city ? t(city) : '', country: EU_CC[cc] === 'Irlande du Nord' ? 'Royaume-Uni' : EU_CC[cc] };
+}
+async function searchVies(q) {
+  const v = vatParse(q); if (!v || v.cc === 'FR') return null;
+  const j = await extJSON(`https://ec.europa.eu/taxation_customs/vies/rest-api/ms/${v.cc}/vat/${v.num}`);
+  const ok = j.isValid === true || j.valid === true; const name = String(j.name || '').trim(); const real = name && name !== '---';
+  if (!ok) return [{ hint: true, html: `<b>N° de TVA ${esc(v.cc + v.num)} non reconnu</b><div class="tiny muted">${j.userError && j.userError !== 'VALID' && j.userError !== 'INVALID' ? 'Service du pays indisponible pour le moment (' + esc(j.userError) + '), réessayez plus tard.' : 'Vérifiez le numéro (sans espaces, avec le code pays).'}</div>` }];
+  const ad = viesAddr(j.address, v.cc);
+  return [{ vies: true, company: real ? name : '', label: real ? name : `N° de TVA ${v.cc}${v.num} valide`, vat: v.cc + v.num, siren: '', siret: '', legalForm: '', address: ad.address, zip: ad.zip, city: ad.city, country: ad.country, noName: !real }];
+}
+async function searchPhoton(q) {
+  const j = await extJSON('https://photon.komoot.io/api/?limit=6&lang=fr&q=' + encodeURIComponent(q));
+  return (j.features || []).map((f) => { const p = f.properties || {}; const cc = String(p.countrycode || '').toUpperCase(); const street = p.street ? (['GB', 'IE', 'LU'].includes(cc) ? [p.housenumber, p.street] : [p.street, p.housenumber]).filter(Boolean).join(' ') : p.name || '';
+    const country = cc === 'GB' ? 'Royaume-Uni' : cc === 'CH' ? 'Suisse' : EU_CC[cc] || p.country || '';
+    return { label: [p.name !== street ? p.name : '', street, [p.postcode, p.city].filter(Boolean).join(' ')].filter(Boolean).join(', '), address: street, zip: p.postcode || '', city: p.city || p.town || p.village || p.name || '', country, cc, ctx: [p.state, p.country].filter(Boolean).join(' · '), lon: (f.geometry || {}).coordinates ? f.geometry.coordinates[0] : null, lat: (f.geometry || {}).coordinates ? f.geometry.coordinates[1] : null, foreign: true };
+  }).filter((a) => a.cc && a.cc !== 'FR' && (a.zip || a.city));
+}
 async function searchCompany(q) {
   if (String(q || '').trim().length < 3) return [];
+  if (vatParse(q) && vatParse(q).cc !== 'FR') return searchVies(q);
   const j = await extJSON('https://recherche-entreprises.api.gouv.fr/search?per_page=8&q=' + encodeURIComponent(q));
   return (j.results || []).map((r) => {
     const s = r.siege || {}; const street = s.adresse ? String(s.adresse).replace(new RegExp('\\s*' + (s.code_postal || '#') + '.*$'), '') : [s.numero_voie, s.indice_repetition, s.type_voie, s.libelle_voie].filter(Boolean).join(' ');
-    return { company: r.nom_raison_sociale || r.nom_complet || '', label: r.nom_complet || r.nom_raison_sociale || '', siren: r.siren || '', siret: s.siret || '', address: street.trim(), zip: s.code_postal || '', city: s.libelle_commune || '', legalForm: LEGAL_FORMS[String(r.nature_juridique || '')] || '', naf: r.activite_principale || '', closed: r.etat_administratif === 'F' };
+    return { country: 'France', company: r.nom_raison_sociale || r.nom_complet || '', label: r.nom_complet || r.nom_raison_sociale || '', siren: r.siren || '', siret: s.siret || '', address: street.trim(), zip: s.code_postal || '', city: s.libelle_commune || '', legalForm: LEGAL_FORMS[String(r.nature_juridique || '')] || '', naf: r.activite_principale || '', closed: r.etat_administratif === 'F' };
   });
 }
 
@@ -7132,17 +7166,20 @@ function acPick(i) {
   const it = acState.items[i]; const input = acState.input; acClose(); if (!it || !input) return;
   const scope = input.closest('.modal-card, .card, form, #main') || document; const pre = input.dataset.acFill;
   const set = (k, v) => { scope.querySelectorAll(`[data-${pre}="${k}"]`).forEach((el) => { el.value = v == null ? '' : v; el.dispatchEvent(new Event('input', { bubbles: true })); }); };
-  if (input.dataset.ac === 'addr') { ['address', 'zip', 'city'].forEach((k) => set(k, it[k])); if (input.dataset[pre] !== 'address') input.value = it.label; }
+  if (it.hint) return;
+  if (input.dataset.ac === 'addr') { ['address', 'zip', 'city'].forEach((k) => set(k, it[k])); set('country', it.country || 'France'); if (input.dataset[pre] !== 'address') input.value = it.label; }
+  else if (it.vies) { if (it.company) set('company', it.company); ['siren', 'siret', 'legalForm'].forEach((k) => set(k, '')); if (it.address) ['address', 'zip', 'city'].forEach((k) => set(k, it[k])); set('vat', it.vat); set('country', it.country); if (!input.dataset[pre]) input.value = ''; }
   else { ['company', 'siren', 'siret', 'address', 'zip', 'city', 'legalForm'].forEach((k) => set(k, it[k])); set('vat', vatFromSiren(it.siren)); set('country', 'France'); if (!input.dataset[pre]) input.value = ''; }
-  toast(input.dataset.ac === 'addr' ? 'Adresse remplie ✔' : `Infos légales de « ${it.company} » remplies ✔`);
+  toast(input.dataset.ac === 'addr' ? 'Adresse remplie ✔' : it.vies ? (it.noName ? `N° de TVA valide ✔ — ce pays (${it.country}) ne communique ni le nom ni l'adresse : complétez-les` : `Infos de « ${it.company} » remplies (registre TVA européen) ✔${it.address ? '' : ' — adresse non communiquée par ce pays'}`) : `Infos légales de « ${it.company} » remplies ✔`);
 }
 document.addEventListener('input', (e) => {
   const t = e.target; if (!t.dataset || !t.dataset.ac || !e.isTrusted) return;
   clearTimeout(acState.timer); const q = t.value; const seq = ++acState.seq;
   acState.timer = setTimeout(async () => {
     try {
-      if (t.dataset.ac === 'addr') { const L = await searchAddress(q); if (seq === acState.seq) acShow(t, L, (a) => `<b>${esc(a.label)}</b><div class="tiny muted">${esc(a.ctx)}</div>`); }
-      else { const L = await searchCompany(q); if (seq === acState.seq) acShow(t, L, (c) => `<b>${esc(c.label)}</b>${c.closed ? ' <span class="tag bad">fermée</span>' : ''}<div class="tiny muted">SIREN ${esc(c.siren)} · ${esc(c.legalForm || '')} · ${esc([c.zip, c.city].join(' '))}</div>`); }
+      if (t.dataset.ac === 'addr') { const scope = t.closest('.modal-card, .card, form, #main') || document; const ce = scope.querySelector(`[data-${t.dataset.acFill}="country"]`); const cv = ce ? normTxt(ce.value) : ''; const L = await searchAddress(q, !!cv && cv !== 'france'); if (seq === acState.seq) acShow(t, L, (a) => `<b>${a.foreign ? '🌍 ' : ''}${esc(a.label)}</b><div class="tiny muted">${esc(a.ctx)}</div>`); }
+      else { let L = await searchCompany(q); if (!L) L = []; if (!L.some((c) => c.vies || c.hint)) L = L.concat([{ hint: true, html: '<span class="tiny muted">🌍 Société étrangère (Belgique, Pays-Bas, Allemagne…) ? Tapez son <b>n° de TVA</b> avec le code pays, ex. <b>BE0123456789</b> (ou le n° d\'entreprise belge 0123.456.789).</span>' }]);
+        if (seq === acState.seq) acShow(t, L, (c) => c.hint ? c.html : c.vies ? `<b>🇪🇺 ${esc(c.label)}</b><div class="tiny muted">TVA ${esc(c.vat)} · ${esc([c.zip, c.city, c.country].filter(Boolean).join(' '))}</div>` : `<b>${esc(c.label)}</b>${c.closed ? ' <span class="tag bad">fermée</span>' : ''}<div class="tiny muted">SIREN ${esc(c.siren)} · ${esc(c.legalForm || '')} · ${esc([c.zip, c.city].join(' '))}</div>`); }
     } catch (err) { if (seq === acState.seq) { acClose(); toast(err.message, 'warn'); } }
   }, 280);
 });
@@ -7167,7 +7204,7 @@ function clientForm(c) {
   const f = (k, l, cls = '', extra = '') => `<label class="f ${cls}">${l}<input data-cf="${k}" value="${esc(c[k] == null ? '' : c[k])}" ${extra}></label>`;
   return `<h2>${c._new ? 'Nouveau client' : 'Fiche client'}</h2>
   <div class="row" style="margin-bottom:12px"><div class="seg">${[['pro', '🏢 Professionnel'], ['part', '👤 Particulier']].map(([k, l]) => `<button class="${(c.kind || 'pro') === k ? 'on' : ''}" data-act="clientKind" data-v="${k}">${l}</button>`).join('')}</div></div>
-  ${(c.kind || 'pro') === 'pro' ? `<label class="f" style="margin-bottom:12px">🔎 Recherche automatique (nom de la société ou SIREN)<input data-ac="company" data-ac-fill="cf" placeholder="Ex. : Impulsion Groupe, Stade de France, 552 120 222…" autocomplete="off"></label>` : ''}
+  ${(c.kind || 'pro') === 'pro' ? `<label class="f" style="margin-bottom:12px">🔎 Recherche automatique (nom ou SIREN · étranger : n° de TVA, ex. BE0123456789)<input data-ac="company" data-ac-fill="cf" placeholder="Ex. : Impulsion Groupe, Stade de France, 552 120 222…" autocomplete="off"></label>` : ''}
   <div class="form">
     ${f('company', (c.kind || 'pro') === 'pro' ? 'Raison sociale *' : 'Nom *', 'span2')}${f('contact', 'Nom du contact')}${f('legalForm', 'Forme juridique', '', 'list="legalForms"')}
     <label class="f span2">Adresse (tapez le début : suggestions automatiques)<input data-cf="address" data-ac="addr" data-ac-fill="cf" value="${esc(c.address || '')}" autocomplete="off"></label>
