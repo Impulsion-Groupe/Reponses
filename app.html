@@ -564,7 +564,7 @@ window.addEventListener('load', () => {
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.27.0';
+const APP_VERSION = '4.27.1';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -2363,6 +2363,14 @@ document.addEventListener('keydown', (e) => {
 const REPLY_URL_RE = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
 const replyActive = () => REPLY_URL_RE.test(String(Store.db.settings.replyUrl || '').trim());
 const replyState = { busy: false, last: null, error: null, timer: null };
+/* v4.27.1 : la version du script est retenue à chaque réponse de Google (et entre deux lancements), sur tous les postes et téléphones —
+   avant, seul le poste principal la connaissait, et un téléphone croyait le script trop ancien (« mettez le script en v21 ») */
+function gsSeen(j) { const v = j && Number(j.version); if (!v) return; if (v !== replyState.version) { replyState.version = v; try { localStorage.setItem('ip_gsv', JSON.stringify({ u: String((Store.db.settings || {}).replyUrl || '').trim(), v })); } catch (e) { /* */ } } }
+try { const g = JSON.parse(localStorage.getItem('ip_gsv') || 'null'); if (g && g.v) replyState.version = g.v; } catch (e) { /* */ }
+window.addEventListener('load', () => setTimeout(() => {
+  try { const g = JSON.parse(localStorage.getItem('ip_gsv') || 'null'); if (g && g.u && g.u !== String(Store.db.settings.replyUrl || '').trim()) replyState.version = 0; } catch (e) { /* */ }
+  if (typeof replyActive === 'function' && replyActive()) remoteGet({ action: 'ping', key: ensureReplyKey() }).catch(() => {});
+}, 3000));
 
 function randToken(n = 16) {
   const a = new Uint8Array(n); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach((_, i) => { a[i] = Math.random() * 256; });
@@ -2397,7 +2405,7 @@ async function remoteGet(params) {
     if (/accounts\.google\.com|ServiceLogin|signin/i.test(txt)) throw new Error('Google demande une connexion : le déploiement doit être « Qui a accès : Tout le monde ».');
     throw new Error('Réponse inattendue du script (vérifiez le déploiement « Tout le monde »)');
   }
-  if (!j.ok) throw new Error(j.error || 'Erreur du script');
+  gsSeen(j); if (!j.ok) throw new Error(j.error || 'Erreur du script');
   return j;
 }
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('Délai dépassé')), ms))]);
@@ -5551,7 +5559,7 @@ async function remotePost(obj) {
     if (/doPost|introuvable|not found/i.test(txt)) throw new Error('Le script Google doit être mis à jour (v3) pour publier les feuilles de route — Équipe → Réponses en 1 clic.');
     throw new Error('Réponse inattendue du script Google');
   }
-  if (!j.ok) throw new Error(j.error || 'Erreur du script'); return j;
+  if (typeof gsSeen === 'function') gsSeen(j); if (!j.ok) throw new Error(j.error || 'Erreur du script'); return j;
 }
 function roadmapHash(p) { const d = roadmapData(p, true); delete d.updatedAt; if (ensureRoadmap(p).include.scene && p.screens.length && (p.end || p.start || '9') >= addDays(todayISO(), -2)) { const s = scene3dData(p); delete s.ven; d.s3 = s; } return JSON.stringify(d); }
 async function publishRoadmap(p) {
