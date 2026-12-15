@@ -431,7 +431,7 @@ body.role-stock #nav a:not([data-nav="scan"]):not([data-nav="units"]):not([data-
         <a data-act="gsOpen" class="gs-nav"><span class="ic">🔎</span>Rechercher <span class="kbd">Ctrl K</span></a>
       </div>
       <div class="nav-grp" style="--c:#3b9eff"><div class="nav-sec">Pilotage</div>
-        <a data-nav="home"><span class="ic">🏠</span>Accueil</a>
+        <a data-nav="home"><span class="ic">🏠</span>Accueil <span class="nav-badge" id="tkBadge" title="Tâches en retard ou pour aujourd'hui"></span></a>
         <a data-nav="dashboard"><span class="ic">📈</span>Tableau de bord</a>
         <a data-nav="planning"><span class="ic">🗓️</span>Planning</a>
       </div>
@@ -564,7 +564,7 @@ window.addEventListener('load', () => {
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.29.0';
+const APP_VERSION = '4.30.0';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -6199,6 +6199,7 @@ const JOURNAL_TYPES = {
   invoices: { t: 'invoice', ic: '🧾', one: 'la facture', label: (x) => `${(typeof INV_KIND !== 'undefined' && INV_KIND[x.kind]) || 'Facture'} ${x.number || '(brouillon)'}` },
   tickets: { t: 'ticket', ic: '🧾', one: 'le ticket', label: (x) => `${x.label || 'Ticket'} ${x.ttc ? x.ttc + ' €' : ''}` },
   photos: { t: 'photo', ic: '📷', one: 'la photo', label: (x) => 'Photo ' + (x.cat || '') },
+  tasks: { t: 'tache', ic: '📝', one: 'la tâche', label: (x) => x.text || 'Tâche' },
   recus: { t: 'recu', ic: '📥', one: 'la facture reçue', label: (x) => `${(typeof rcWho === 'function' && rcWho(x)) || 'Document'} ${x.number || ''}`.trim() },
   units: { t: 'unit', ic: '🏷', one: 'l\'étiquette', label: (x) => x.code },
   clients: { t: 'client', ic: '📇', one: 'le client', label: (x) => x.company || x.contact }
@@ -6568,7 +6569,7 @@ function pick3(bv, lv, rv, path) {
    Un poste resté sur d'anciennes données, une sauvegarde restaurée ou des données en ligne réinitialisées
    ne peuvent donc plus faire disparaître un élément : il est conservé et renvoyé.
    Tout élément retiré par la synchronisation part dans la corbeille de ce poste (Historique → Corbeille). */
-const SYNC_COLLS = ['projects', 'products', 'techs', 'vehicles', 'users', 'clients', 'invoices', 'photos', 'tickets', 'units', 'recus'];
+const SYNC_COLLS = ['projects', 'products', 'techs', 'vehicles', 'users', 'clients', 'invoices', 'photos', 'tickets', 'units', 'recus', 'tasks'];
 const tombStamp = (e) => Date.parse((e && (e.revived || e.at)) || 0) || 0;
 function tombAdd(id, info) { const t = (Store.db.tomb = Store.db.tomb || {}); t[id] = Object.assign({ at: new Date().toISOString() }, info); }
 function tombRevive(id) { const t = (Store.db.tomb = Store.db.tomb || {}); if (t[id]) t[id].revived = new Date().toISOString(); }
@@ -11701,6 +11702,90 @@ async function boxFeedPush() {
 setTimeout(() => { boxFeedPush(); setInterval(boxFeedPush, 60000); }, 30000);
 
 ;
+/* js/tasks.js */
+/* =====================================================================
+   TÂCHES & NOTES INTERNES (v4.30) — sur l'accueil, partagées entre les PC et téléphones
+   db.tasks = [{ id, text, note, due, time, to ('' = tout le monde | userId), by, byId, at, projectId, done, doneAt, doneBy }]
+   ===================================================================== */
+const tasks = () => (Store.db.tasks = Store.db.tasks || []);
+const taskMine = (x) => { const u = curUser(); return !u || !x.to || x.to === u.id || x.byId === u.id; };
+const taskWhen = (x) => (x.due || '9999-99-99') + ' ' + (x.time || '99:99');
+function taskState(x) {
+  if (x.done) return 'done'; if (!x.due) return 'nodate'; const t = todayISO();
+  if (x.due < t) return 'late'; if (x.due === t) { if (x.time) { const n = new Date(); const hm = String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'); if (x.time < hm) return 'late'; } return 'today'; }
+  return 'later';
+}
+const taskDue = (x) => { if (!x.due) return ''; const t = todayISO(); const d = x.due === t ? 'Aujourd\'hui' : x.due === addDays(t, 1) ? 'Demain' : x.due === addDays(t, -1) ? 'Hier' : fmtDate(x.due); return d + (x.time ? ' ' + x.time.replace(':', 'h') : ''); };
+const taskPendingMine = () => tasks().filter((x) => !x.done && taskMine(x) && ['late', 'today'].includes(taskState(x))).length;
+function taskRowHTML(x) {
+  const st = taskState(x); const u = x.to ? getUser(x.to) : null; const p = x.projectId ? getProject(x.projectId) : null; const me = curUser();
+  const col = st === 'late' ? 'var(--bad)' : st === 'today' ? 'var(--warn)' : 'var(--muted, #8ba2ae)';
+  return `<div class="task-it${x.done ? ' done' : ''}" style="display:flex;gap:10px;align-items:flex-start;padding:9px 4px;border-top:1px solid var(--line, rgba(255,255,255,.07))">
+    <input type="checkbox" data-task-done="${x.id}" ${x.done ? 'checked' : ''} style="width:20px;height:20px;margin-top:2px;flex:none;cursor:pointer" title="${x.done ? 'Remettre à faire' : 'Marquer comme fait'}">
+    <div style="flex:1;min-width:0"><div style="${x.done ? 'text-decoration:line-through;opacity:.55' : 'font-weight:600'}">${esc(x.text)}</div>
+      ${x.note ? `<div class="small muted" style="white-space:pre-wrap;${x.done ? 'opacity:.55' : ''}">${esc(x.note)}</div>` : ''}
+      <div class="tiny" style="margin-top:3px;display:flex;gap:10px;flex-wrap:wrap;color:var(--muted, #8ba2ae)">
+        ${x.due ? `<span style="color:${x.done ? 'inherit' : col};font-weight:${st === 'late' || st === 'today' ? 700 : 400}">${st === 'late' && !x.done ? '⚠ ' : '📅 '}${taskDue(x)}</span>` : ''}
+        ${users().length ? `<span>👤 ${x.to ? (u ? (me && u.id === me.id ? 'pour moi' : 'pour ' + esc(u.name)) : '—') : 'pour tous'}${x.by ? ` · de ${me && x.byId === me.id ? 'moi' : esc(x.by)}` : ''}</span>` : ''}
+        ${p ? `<a data-act="openProject" data-id="${p.id}" style="cursor:pointer">🎬 ${esc(p.name)}</a>` : ''}
+        ${x.done ? `<span>✔ fait${x.doneBy ? ' par ' + esc(x.doneBy) : ''}${x.doneAt ? ' le ' + new Date(x.doneAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : ''}</span>` : ''}</div></div>
+    <div style="flex:none;white-space:nowrap"><button class="sm ghost" data-act="taskEdit" data-id="${x.id}" title="Modifier">✎</button><button class="sm ghost danger" data-act="taskDel" data-id="${x.id}" title="Supprimer">✕</button></div></div>`;
+}
+function tasksCardHTML() {
+  const f = ui.taskF || 'mine'; const all = tasks(); const t0 = addDays(todayISO(), -30);
+  const open = all.filter((x) => !x.done && (f === 'all' || taskMine(x))).sort((a, b) => { const o = { late: 0, today: 1, later: 2, nodate: 3 }; return o[taskState(a)] - o[taskState(b)] || taskWhen(a).localeCompare(taskWhen(b)) || (a.at || '').localeCompare(b.at || ''); });
+  const done = all.filter((x) => x.done && (x.doneAt || '') >= t0 && (f === 'all' || taskMine(x))).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''));
+  const late = open.filter((x) => taskState(x) === 'late').length; const today = open.filter((x) => taskState(x) === 'today').length;
+  const us = users(); const me = curUser(); const projs = activeProjects().filter((p) => (p.end || p.start || '') >= addDays(todayISO(), -7)).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+  const list = ui.taskShowDone ? done : open;
+  return `<div class="card" style="margin-bottom:16px"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h3 style="margin:0">📝 À faire & notes internes ${late ? `<span class="tag bad">${late} en retard</span>` : ''} ${today ? `<span class="tag warn">${today} aujourd'hui</span>` : ''}</h3>
+      <div class="seg">${us.length ? `<button class="${f === 'mine' ? 'on' : ''}" data-act="taskF" data-v="mine">Pour moi</button><button class="${f === 'all' ? 'on' : ''}" data-act="taskF" data-v="all">Toutes</button>` : ''}<button class="${ui.taskShowDone ? 'on' : ''}" data-act="taskDoneT">✔ Faites (${done.length})</button></div></div>
+    <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><input id="tkText" placeholder="Nouvelle tâche ou note… (Entrée pour ajouter)" style="flex:1;min-width:240px" autocomplete="off">
+      ${us.length ? `<select id="tkTo" title="Pour qui"><option value="">👥 Pour tous</option>${us.map((u) => `<option value="${u.id}" ${ui.taskTo === u.id ? 'selected' : ''}>👤 ${me && u.id === me.id ? 'Moi' : esc(u.name)}</option>`).join('')}</select>` : ''}
+      <input type="date" id="tkDue" title="Échéance (facultatif)" style="width:150px"><input type="time" id="tkTime" title="Heure (facultatif)" style="width:110px">
+      <select id="tkProj" title="Projet (facultatif)" style="max-width:190px"><option value="">— Projet —</option>${projs.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
+      <button class="primary" data-act="taskAdd">＋ Ajouter</button></div>
+    <div style="margin-top:8px;max-height:460px;overflow:auto">${list.length ? list.map(taskRowHTML).join('') : `<div class="small muted" style="padding:12px 4px">${ui.taskShowDone ? 'Rien de fait ces 30 derniers jours.' : 'Rien à faire 🎉 — ajoutez une tâche ou une note pour ne rien oublier.'}</div>`}</div></div>`;
+}
+function taskEditHTML(x) {
+  const us = users(); const me = curUser(); const projs = activeProjects().slice().sort((a, b) => (b.start || '').localeCompare(a.start || ''));
+  return `<h2>✎ Tâche / note</h2><div class="form" style="grid-template-columns:1fr 1fr">
+    <label class="f span2">Tâche<input id="teText" value="${esc(x.text)}"></label>
+    <label class="f span2">Détails / message<textarea id="teNote" rows="4">${esc(x.note || '')}</textarea></label>
+    <label class="f">Échéance<input type="date" id="teDue" value="${esc(x.due || '')}"></label><label class="f">Heure<input type="time" id="teTime" value="${esc(x.time || '')}"></label>
+    ${us.length ? `<label class="f">Pour<select id="teTo"><option value="">👥 Tout le monde</option>${us.map((u) => `<option value="${u.id}" ${x.to === u.id ? 'selected' : ''}>${me && u.id === me.id ? 'Moi' : esc(u.name)}</option>`).join('')}</select></label>` : ''}
+    <label class="f">Projet<select id="teProj"><option value="">—</option>${projs.map((p) => `<option value="${p.id}" ${x.projectId === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label></div>
+    <div class="tiny muted" style="margin-top:6px">Créée ${x.by ? 'par ' + esc(x.by) + ' ' : ''}le ${new Date(x.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</div>
+    <div class="modal-actions"><button data-act="closeModal">Annuler</button><button class="primary" data-act="taskSave" data-id="${x.id}">Enregistrer</button></div>`;
+}
+const taskRedraw = () => { const y = $main().scrollTop; render(); $main().scrollTop = y; };
+const taskActions = {
+  taskAdd() {
+    const el = document.getElementById('tkText'); const text = (el.value || '').trim(); if (!text) { el.focus(); return; }
+    const u = curUser(); const to = (document.getElementById('tkTo') || {}).value || '';
+    const lines = text.split(/\s*\/\/\s*/); // « tâche // détails »
+    tasks().push({ id: uid('tsk'), text: lines[0], note: lines.slice(1).join('\n'), due: document.getElementById('tkDue').value || '', time: document.getElementById('tkTime').value || '', to, by: u ? u.name : '', byId: u ? u.id : '', at: new Date().toISOString(), projectId: document.getElementById('tkProj').value || '', done: false });
+    if (document.getElementById('tkTime').value && !document.getElementById('tkDue').value) tasks()[tasks().length - 1].due = todayISO();
+    ui.taskTo = to; ui.taskShowDone = false; Store.save(); taskRedraw(); const n = document.getElementById('tkText'); if (n) n.focus();
+  },
+  taskF(el) { ui.taskF = el.dataset.v; ui.taskShowDone = false; taskRedraw(); },
+  taskDoneT() { ui.taskShowDone = !ui.taskShowDone; taskRedraw(); },
+  taskEdit(el) { const x = tasks().find((y) => y.id === el.dataset.id); if (x) openModal(taskEditHTML(x)); },
+  taskSave(el) {
+    const x = tasks().find((y) => y.id === el.dataset.id); if (!x) return; const v = (id) => (document.getElementById(id) || {}).value;
+    const t = (v('teText') || '').trim(); if (!t) return toast('La tâche est vide', 'warn');
+    x.text = t; x.note = (v('teNote') || '').trim(); x.due = v('teDue') || ''; x.time = v('teTime') || ''; if (x.time && !x.due) x.due = todayISO(); if (document.getElementById('teTo')) x.to = v('teTo') || ''; x.projectId = v('teProj') || '';
+    Store.save(); closeModal(); taskRedraw();
+  },
+  taskDel(el) { const x = tasks().find((y) => y.id === el.dataset.id); if (!x || !confirm(`Supprimer « ${x.text} » ?`)) return; Store.db.tasks = tasks().filter((y) => y !== x); Store.save(); taskRedraw(); }
+};
+function tasksChange(t) {
+  if (t.dataset.taskDone) { const x = tasks().find((y) => y.id === t.dataset.taskDone); if (!x) return true; const u = curUser(); x.done = t.checked; x.doneAt = t.checked ? new Date().toISOString() : ''; x.doneBy = t.checked ? (u ? u.name : '') : ''; Store.save(); setTimeout(taskRedraw, 250); return true; }
+  return false;
+}
+document.addEventListener('keydown', (e) => { if (e.target && e.target.id === 'tkText' && e.key === 'Enter') { e.preventDefault(); taskActions.taskAdd(); } });
+
+;
 /* js/dash.js */
 /* =====================================================================
    TABLEAU DE BORD (patron) — CA par mois et par catégorie, options en attente, occupation du matériel, clients
@@ -12021,6 +12106,7 @@ function render() {
     const v = a.dataset.nav; a.classList.toggle('on', v === ui.view || (v === 'projects' && (ui.view === 'project' || ui.view === 'screen' || ui.view === 'scene' || ui.view === 'roadmap' || ui.view === 'report')) || (v === 'quotes' && ui.view === 'quote') || (v === 'invoices' && ui.view === 'invoice'));
   });
   if (RV && ui.view === 'accounts') { const u = curUser(); $main().innerHTML = `<div class="page-head"><div><h1>👤 ${esc(u.name)}</h1><div class="sub">${ROLE_LABEL[userRole()]}</div></div></div><div class="card"><button data-act="logout">⏏ Se déconnecter</button> <button data-nav-go="${RV[0]}">${isCom() ? '📷 Galerie' : userRole() === 'stock' ? '📷 Scan' : '🧾 Factures'}</button></div>`; return; }
+  { const tb = document.getElementById('tkBadge'); if (tb && typeof tasks === 'function') { const n = taskPendingMine(); tb.textContent = n ? String(n) : ''; } }
   { const rb = document.getElementById('rcBadge'); if (rb && typeof recus === 'function') { const n = recus().filter((x) => x.status === 'a_traiter').length; rb.textContent = n ? String(n) : ''; } }
   const V = { home: vHome, catalog: vCatalog, stock: vStock, planning: vPlanning, projects: vProjects, project: vProject, screen: vScreen, settings: vSettings, team: vTeam, vehicles: vVehicles, scene: vScene, roadmap: vRoadmap, accounts: vAccounts, journal: vJournal, clients: vClients, quote: vQuote, quotes: vQuotes, company: vCompany, invoices: vInvoices, invoice: vInvoice, gallery: vGallery, tickets: vTickets, recus: vRecus, report: vReport, profit: vProfit, units: vUnits, scan: vScan, dashboard: vDashboard }[ui.view] || vHome;
   $main().innerHTML = (typeof syncStaleHTML === 'function' ? syncStaleHTML() : '') + V();
@@ -12051,6 +12137,7 @@ function vHome() {
     <div class="card kpi"><div class="l">Projets à venir</div><div class="v">${upcoming.length}</div></div>
     <div class="card kpi"><div class="l">Alertes stock</div><div class="v" style="color:${alerts.length ? 'var(--bad)' : 'var(--ok)'}">${alerts.length}</div></div>
   </div>
+  ${tasksCardHTML()}
   <div class="grid g2">
     <div class="card flat"><div style="padding:16px 18px 6px"><h3>Prochains projets</h3></div>
       ${upcoming.length ? `<table><tr><th>Projet</th><th>Dates</th><th>Écrans</th><th>Statut</th></tr>${upcoming.slice(0, 8).map((p) => `<tr class="click" data-act="openProject" data-id="${p.id}">
@@ -12785,7 +12872,7 @@ function exportPDF(p, screens) {
 
 /* =====================================================================
    ÉVÉNEMENTS GLOBAUX
-   ===================================================================== */Object.assign(actions, moveActions, flightActions, recuActions, clientActions, devisActions, factureActions, photoActions, spaceActions, materielActions, dashActions, pushActions, { projNewClient() { readProjectModal(); ui.projDraft = ui.edit; clientActions.clientNew({ dataset: { back: 'project' } }); } }, teamActions, replyActions, sceneActions, octoActions, decorActions, powerActions, rentmanActions, boardActions, boardMapActions, visualsActions, decoActions, linkActions, archActions, venueActions, prodFileActions, customActions, espaceActions, journalRecoverActions, updateActions, { async moveDataLocal() { try { const r = await window.desktop.moveData(Store.serialize()); Store.path = r.path; Store.onedrive = false; document.getElementById('dataPath').textContent = r.path; closeModal(); await Store.saveNow(); render(); toast('Données déplacées sur ce PC ✔ ' + r.dir); } catch (e) { toast('Déplacement impossible : ' + e.message, 'bad'); } } }, roadmapActions, calActions, pagesActions, accountActions, syncActions);
+   ===================================================================== */Object.assign(actions, taskActions, moveActions, flightActions, recuActions, clientActions, devisActions, factureActions, photoActions, spaceActions, materielActions, dashActions, pushActions, { projNewClient() { readProjectModal(); ui.projDraft = ui.edit; clientActions.clientNew({ dataset: { back: 'project' } }); } }, teamActions, replyActions, sceneActions, octoActions, decorActions, powerActions, rentmanActions, boardActions, boardMapActions, visualsActions, decoActions, linkActions, archActions, venueActions, prodFileActions, customActions, espaceActions, journalRecoverActions, updateActions, { async moveDataLocal() { try { const r = await window.desktop.moveData(Store.serialize()); Store.path = r.path; Store.onedrive = false; document.getElementById('dataPath').textContent = r.path; closeModal(); await Store.saveNow(); render(); toast('Données déplacées sur ce PC ✔ ' + r.dir); } catch (e) { toast('Déplacement impossible : ' + e.message, 'bad'); } } }, roadmapActions, calActions, pagesActions, accountActions, syncActions);
 
 function bindEvents() {
   document.addEventListener('click', (e) => {
@@ -12813,6 +12900,7 @@ function bindEvents() {
     if (photosChange(t)) return;
     if (recusChange(t)) return;
     if (flightsChange(t)) return;
+    if (tasksChange(t)) return;
     if (materielChange(t)) return;
     if (dashChange(t)) return;
     if (teamChange(t)) return;
