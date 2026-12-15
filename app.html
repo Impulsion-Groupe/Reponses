@@ -564,7 +564,7 @@ window.addEventListener('load', () => {
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.28.0';
+const APP_VERSION = '4.29.0';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -5477,7 +5477,7 @@ function roadmapData(p, lite) {
   const crew = p.crew.filter((r) => r.status === 'valide' || (inc.options && r.status === 'option'))
     .map((r) => { const t = getTech(r.techId) || {}; return { name: techName(t), phone: inc.phones ? t.phone || '' : '', role: r.role || '', dates: fmtDays(r.dates) + (hoursShort(r) ? ' · 🕐 ' + hoursShort(r) : ''), status: r.status === 'option' ? 'Option' : 'Validé' }; });
   const fleet = p.fleet.filter((f) => !f.rental || f.rental.status !== 'cancel').map((f) => { const v = f.rental ? { name: `🔑 ${f.rental.type || 'Location'}${f.rental.agency ? ' — ' + f.rental.agency : ''}${f.rental.status !== 'ok' ? ' (' + RENT_ST[f.rental.status].l.toLowerCase() + ')' : ''}`, plate: f.rental.ref ? 'Résa ' + f.rental.ref : '' } : getVehicle(f.vehicleId) || {}; const d = getTech(f.driverId) || {}; return { vehicle: v.name || '', plate: v.plate || '', dates: f.rental && f.rental.dep ? `${fmtDT(f.rental.dep)} → ${fmtDT(f.rental.ret)}` : fmtDays(rangeDays(f.start, f.end)), driver: f.driverId ? techName(d) : '', phone: inc.phones ? d.phone || '' : '', note: f.note || '' }; });
-  const material = [...projectUsage(p).entries()].map(([pid, u]) => { const x = getProduct(pid); return x && { ref: x.ref, name: x.name, cat: CATEGORIES[x.category], qty: u.qty, m2: panelM2(x) ? fmt(m2(x, u.qty), 2) + ' m²' : '' }; }).filter(Boolean);
+  const material = gearSorted(projectUsage(p)).map(([pid, u]) => { const x = getProduct(pid); return x && { ref: x.ref, name: x.name, cat: CATEGORIES[x.category], qty: u.qty, m2: panelM2(x) ? fmt(m2(x, u.qty), 2) + ' m²' : '' }; }).filter(Boolean);
   const screens = p.screens.map((s) => {
     const g = screenGeometry(s); const pe = resolvePlan(s, 'elec'), pd = resolvePlan(s, 'data'); const ds = dataSummary(s, pd); const prod = getProduct(s.productId) || {};
     return { name: s.name, board: isBoard(s), product: prod.name || '',
@@ -12003,7 +12003,19 @@ const $main = () => document.getElementById('main');
 
 function go(view, params = {}) { Object.assign(ui, { view }, params); render(); $main().scrollTop = 0; }
 
+/* v4.29 : pas de réaffichage pendant qu'on tape dans un champ date / heure (sinon « 14 » devenait « 1 » et le champ se fermait) —
+   l'écran se met à jour quand on quitte le champ */
+const DT_RE = /^(date|time|datetime-local|month|week)$/; let dtEl = null;
+document.addEventListener('focusin', (e) => { const t = e.target; dtEl = t && DT_RE.test(t.type || '') && t.closest && t.closest('#main, #modal') ? t : null; }, true);
+const dtTyping = () => { if (dtEl && !dtEl.isConnected) dtEl = null; const a = document.activeElement; return !!(dtEl && (a === dtEl || a === document.body || !a)); };
+let renderPending = false; let mouseHeld = false;
+function renderFlush() { if (!renderPending || dtTyping()) return; if (mouseHeld) return; renderPending = false; const y = $main().scrollTop; render(); $main().scrollTop = y; }
+document.addEventListener('mousedown', () => { mouseHeld = true; }, true);
+document.addEventListener('mouseup', () => { setTimeout(() => { mouseHeld = false; renderFlush(); }, 0); }, true);
+document.addEventListener('focusout', (e) => { if (e.target === dtEl && (!e.relatedTarget || e.relatedTarget !== dtEl)) { dtEl = null; if (renderPending) setTimeout(renderFlush, 0); } }, true);
 function render() {
+  if (dtTyping()) { renderPending = true; return; }
+  renderPending = false;
   const RV = ROLE_VIEWS[userRole()]; document.body.classList.toggle('role-compta', isCompta()); document.body.classList.toggle('role-com', isCom()); document.body.classList.toggle('role-stock', userRole() === 'stock'); if (RV && !RV.includes(ui.view)) ui.view = RV[0];
   document.querySelectorAll('#nav a').forEach((a) => {
     const v = a.dataset.nav; a.classList.toggle('on', v === ui.view || (v === 'projects' && (ui.view === 'project' || ui.view === 'screen' || ui.view === 'scene' || ui.view === 'roadmap' || ui.view === 'report')) || (v === 'quotes' && ui.view === 'quote') || (v === 'invoices' && ui.view === 'invoice'));
@@ -12240,21 +12252,59 @@ function vProject() {
      <div class="small" style="margin-top:8px">${isBoard(s) ? `<span class="tag info">Boarding</span> ${fmt(g.width / 1000, 1)} m linéaires · <b>${fmt(g.surface, 2)} m²</b>` : `${fmt(g.width / 1000, 2)} × ${fmt(g.height / 1000, 2)} m · <b>${fmt(g.surface, 2)} m²</b> · ${g.resW}×${g.resH} px`}</div>
      <div class="row" style="margin-top:10px"><button class="sm ghost" data-act="dupScreen" data-id="${s.id}">⧉ Dupliquer</button><button class="sm ghost danger" data-act="delScreen" data-id="${s.id}">✕</button></div></div>`; }).join('')}</div>`
     : `<div class="card empty"><div class="e">🖥️</div>Pas encore d'écran. Ajoutez-en un pour générer les plans.</div>`}
-  <div class="row" style="justify-content:space-between;margin:26px 0 12px"><h2 style="margin:0">Liste de matériel</h2></div>
-  <div class="card flat"><table><tr><th>Référence</th><th>Désignation</th><th>Origine</th><th class="num">Quantité</th><th class="num">Stock</th><th class="num">Dispo période</th><th></th></tr>
-    ${[...usage.entries()].map(([pid, u]) => { const prod = getProduct(pid); if (!prod) return ''; const other = p.start ? peakUsage(pid, p.start, p.end || p.start, p.id).peak : 0; const free = usableStock(prod) - other + subQty(p, pid);
-      const extra = p.extras.find((x) => x.productId === pid);
-      return `<tr><td><b>${esc(prod.ref)}</b></td><td>${esc(prod.name)}</td><td class="small">${u.auto ? `<span class="tag info">Écrans : ${u.auto}</span> ` : ''}${u.manual ? `<span class="tag">Ajout : ${u.manual}</span>` : ''}</td>
-      <td class="num"><b>${u.qty}</b>${m2sub(prod, u.qty)}</td>${prod.custom ? '<td class="num" colspan="2"><span class="tag warn">Hors catalogue</span></td>' : `<td class="num">${fmt(prod.stock)}${m2sub(prod, prod.stock)}</td>${p.sale ? '<td class="num small muted">non réservé</td>' : `<td class="num" style="color:${free < u.qty ? 'var(--bad)' : 'var(--ok)'}">${fmt(free)}${m2sub(prod, free)}</td>`}`}
-      <td class="num">${extra ? `<input type="number" min="0" style="width:70px" data-extra="${pid}" value="${extra.qty}"> <button class="sm ghost" data-act="delExtra" data-id="${pid}">✕</button>` : ''}</td></tr>`; }).join('')}
-    <tr><td colspan="7"><div class="row"><select id="extraProd" style="min-width:300px"><option value="">＋ Ajouter du matériel (câbles, processeurs, distribution…)</option>
-      ${db().products.map((x) => `<option value="${x.id}">${esc(CATEGORIES[x.category])} — ${esc(x.ref)} ${esc(x.name)}</option>`).join('')}</select>
-      <input id="extraQty" type="number" min="1" value="1" style="width:80px"><button data-act="addExtra">Ajouter</button></div></td></tr></table></div>
+  ${gearListHTML(p, usage)}
   ${p.screens.length ? `<div class="card" style="margin-top:16px"><h3>Estimation câblage (tous écrans)</h3><div class="grid g4">${(() => { const t = p.screens.map(cableEstimate).reduce((a, c) => ({ powerIn: a.powerIn + c.powerIn, powerJumpers: a.powerJumpers + c.powerJumpers, dataIn: a.dataIn + c.dataIn, dataJumpers: a.dataJumpers + c.dataJumpers }), { powerIn: 0, powerJumpers: 0, dataIn: 0, dataJumpers: 0 });
       return `<div><span class="muted small">Arrivées 16A</span><h2>${t.powerIn}</h2></div><div><span class="muted small">Cordons power link</span><h2>${t.powerJumpers}</h2></div><div><span class="muted small">Départs data (ports)</span><h2>${t.dataIn}</h2></div><div><span class="muted small">Cordons data dalle→dalle</span><h2>${t.dataJumpers}</h2></div>`; })()}</div></div>` : ''}
   ${crewSection(p)}${fleetSection(p)}
   <div style="margin-top:30px"><button class="danger" data-act="delProject">Supprimer ce projet</button></div>`;
 }
+
+/* ---------------- LISTE DE MATÉRIEL DU PROJET (v4.29 : par catégorie + recherche par mots clés) ---------------- */
+const CAT_IC = { dalle: '🟦', processeur: '🎛️', cable: '🔌', energie: '⚡', structure: '🏗️', lumiere: '💡', son: '🔊', video: '🎥', mobilier: '🪑', prestation: '🧑‍🔧', autre: '📦' };
+const catOrder = () => Object.keys(CATEGORIES);
+const gearSorted = (usage) => [...usage.entries()].sort((a, b) => { const x = getProduct(a[0]) || {}, y = getProduct(b[0]) || {}; return catOrder().indexOf(x.category) - catOrder().indexOf(y.category) || String(x.ref || '').localeCompare(String(y.ref || ''), 'fr', { numeric: true }); });
+const gearKey = (prod) => normTxt([prod.ref, prod.name, CATEGORIES[prod.category] || '', prod.brand || '', prod.ext || ''].join(' '));
+function gearListHTML(p, usage) {
+  const rows = [...usage.entries()].map(([pid, u]) => ({ pid, u, prod: getProduct(pid) })).filter((r) => r.prod);
+  const groups = catOrder().map((c) => ({ c, L: rows.filter((r) => (CATEGORIES[r.prod.category] ? r.prod.category : 'autre') === c).sort((a, b) => String(a.prod.ref).localeCompare(String(b.prod.ref), 'fr', { numeric: true })) })).filter((g) => g.L.length);
+  const tr = ({ pid, u, prod }) => { const other = p.start ? peakUsage(pid, p.start, p.end || p.start, p.id).peak : 0; const free = usableStock(prod) - other + subQty(p, pid); const extra = p.extras.find((x) => x.productId === pid);
+    return `<tr data-gq="${esc(gearKey(prod))}"><td><b>${esc(prod.ref)}</b></td><td>${esc(prod.name)}</td><td class="small">${u.auto ? `<span class="tag info">Écrans : ${u.auto}</span> ` : ''}${u.manual ? `<span class="tag">Ajout : ${u.manual}</span>` : ''}</td>
+      <td class="num"><b>${u.qty}</b>${m2sub(prod, u.qty)}</td>${prod.custom ? '<td class="num" colspan="2"><span class="tag warn">Hors catalogue</span></td>' : `<td class="num">${fmt(prod.stock)}${m2sub(prod, prod.stock)}</td>${p.sale ? '<td class="num small muted">non réservé</td>' : `<td class="num" style="color:${free < u.qty ? 'var(--bad)' : 'var(--ok)'}">${fmt(free)}${m2sub(prod, free)}</td>`}`}
+      <td class="num">${extra ? `<input type="number" min="0" style="width:70px" data-extra="${pid}" value="${extra.qty}"> <button class="sm ghost" data-act="delExtra" data-id="${pid}">✕</button>` : ''}</td></tr>`; };
+  const short = groups.filter((g) => g.L.some((r) => !r.prod.custom && !p.sale && p.start && usableStock(r.prod) - peakUsage(r.pid, p.start, p.end || p.start, p.id).peak + subQty(p, r.pid) < r.u.qty)).length;
+  return `<div class="row" style="justify-content:space-between;margin:26px 0 12px;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Liste de matériel <span class="muted small">${rows.length} référence(s)</span></h2>
+    ${rows.length > 3 ? `<input id="gearQ" placeholder="🔎 Filtrer la liste : mots clés (ex. dmx 10m, powercon…)" style="min-width:300px" oninput="gearFilter(this.value)" autocomplete="off">` : ''}</div>
+  <div class="card flat"><table id="gearT"><tr><th>Référence</th><th>Désignation</th><th>Origine</th><th class="num">Quantité</th><th class="num">Stock</th><th class="num">Dispo période</th><th></th></tr>
+    ${groups.map((g) => `<tr class="gear-cat" data-gc="${g.c}"><td colspan="7" style="background:var(--bg2, rgba(255,255,255,.03));font-weight:700;padding-top:10px">${CAT_IC[g.c] || '📦'} ${esc(CATEGORIES[g.c])} <span class="muted small" style="font-weight:400">· ${g.L.length} réf. · ${g.L.reduce((a, r) => a + num(r.u.qty), 0)} pièce(s)</span></td></tr>${g.L.map(tr).join('')}`).join('')}
+    <tr id="gearNone" style="display:none"><td colspan="7" class="muted small">Aucun matériel ne correspond.</td></tr>
+    <tr><td colspan="7"><div class="row" style="position:relative;flex-wrap:wrap"><input id="extraQ" placeholder="＋ Ajouter du matériel : tapez des mots clés (ex. câble dmx, distro 32A, novastar…)" style="flex:1;min-width:320px" oninput="gearAddSearch(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();gearAddPick(0)}" autocomplete="off">
+      <input id="extraQty" type="number" min="1" value="1" style="width:80px" title="Quantité"></div></td></tr></table></div>`;
+}
+window.gearFilter = (q) => {
+  const w = normTxt(q).split(' ').filter(Boolean); let n = 0; const T = document.getElementById('gearT'); if (!T) return;
+  T.querySelectorAll('tr[data-gq]').forEach((r) => { const ok = w.every((k) => r.dataset.gq.includes(k)); r.style.display = ok ? '' : 'none'; if (ok) n++; });
+  T.querySelectorAll('tr.gear-cat').forEach((h) => { let x = h.nextElementSibling; let vis = false; while (x && x.dataset && x.dataset.gq !== undefined) { if (x.style.display !== 'none') vis = true; x = x.nextElementSibling; } h.style.display = vis ? '' : 'none'; });
+  const none = document.getElementById('gearNone'); if (none) none.style.display = n ? 'none' : '';
+};
+let gearRes = [];
+window.gearAddSearch = (q) => {
+  let box = document.getElementById('extraRes'); const inp = document.getElementById('extraQ'); if (!inp) return;
+  if (!box) { box = document.createElement('div'); box.id = 'extraRes'; box.className = 'ac-box'; document.body.appendChild(box); }
+  const r = inp.getBoundingClientRect(); const below = window.innerHeight - r.bottom; const h = Math.min(380, Math.max(below, r.top) - 12);
+  box.style.cssText = `position:fixed;left:${r.left}px;width:${Math.min(700, r.width)}px;max-height:${h}px;overflow:auto;z-index:300;${below >= 240 || below >= r.top ? `top:${r.bottom + 2}px` : `bottom:${window.innerHeight - r.top + 2}px`}`;
+  const w = normTxt(q).split(' ').filter(Boolean);
+  if (!w.length) { box.style.display = 'none'; gearRes = []; return; }
+  const L = db().products.map((x) => ({ x, k: gearKey(x) })).filter((o) => w.every((k) => o.k.includes(k)))
+    .sort((a, b) => catOrder().indexOf(a.x.category) - catOrder().indexOf(b.x.category) || String(a.x.ref).localeCompare(String(b.x.ref), 'fr', { numeric: true })).slice(0, 40).map((o) => o.x);
+  gearRes = L; let last = '';
+  box.innerHTML = L.length ? L.map((x, i) => { const head = x.category !== last ? `<div class="tiny muted" style="padding:6px 10px 2px;font-weight:700">${CAT_IC[x.category] || '📦'} ${esc(CATEGORIES[x.category] || 'Autre')}</div>` : ''; last = x.category;
+    return `${head}<div class="ac-it" onmousedown="event.preventDefault();gearAddPick(${i})"><b>${esc(x.ref)}</b> ${esc(x.name)}${x.custom ? ' <span class="tag warn">hors catalogue</span>' : ` <span class="tiny muted">· stock ${fmt(x.stock)}</span>`}</div>`; }).join('') : '<div class="ac-it muted">Aucun produit trouvé — essayez d\'autres mots</div>';
+  box.style.display = '';
+};
+window.gearAddPick = (i) => { const x = gearRes[i]; if (!x) return; const bx = document.getElementById('extraRes'); if (bx) bx.remove(); const q = num(document.getElementById('extraQty').value, 1) || 1; const p = curProject(); const ex = p.extras.find((e) => e.productId === x.id); if (ex) ex.qty += q; else p.extras.push({ productId: x.id, qty: q });
+  Store.save(); toast(`＋ ${q} × ${x.ref} ajouté(s)`); const y = $main().scrollTop; render(); $main().scrollTop = y; const n = document.getElementById('extraQ'); if (n) n.focus(); };
+document.addEventListener('click', (e) => { const b = document.getElementById('extraRes'); if (b && !e.target.closest('#extraRes, #extraQ')) b.remove(); });
+document.addEventListener('scroll', (e) => { const b = document.getElementById('extraRes'); if (b && !(e.target && e.target.id === 'extraRes')) b.remove(); }, true);
 
 /* ---------------- ÉDITEUR D'ÉCRAN ---------------- */
 function vScreen() {
@@ -12629,7 +12679,7 @@ const actions = {
   exportProjectPDF() { exportPDF(curProject(), curProject().screens); },
   exportMaterialCSV() {
     const p = curProject(); const lines = [['Référence', 'Désignation', 'Catégorie', 'Quantité', 'Surface (m²)', 'Dont écrans', 'Dont ajouts', 'Stock total'].join(';')];
-    projectUsage(p).forEach((u, pid) => { const x = getProduct(pid); if (x) lines.push([x.ref, x.name, CATEGORIES[x.category], u.qty, panelM2(x) ? fmt(m2(x, u.qty), 2) : '', u.auto, u.manual, x.stock].map(csvCell).join(';')); });
+    gearSorted(projectUsage(p)).forEach(([pid, u]) => { const x = getProduct(pid); if (x) lines.push([x.ref, x.name, CATEGORIES[x.category], u.qty, panelM2(x) ? fmt(m2(x, u.qty), 2) : '', u.auto, u.manual, x.stock].map(csvCell).join(';')); });
     p.screens.forEach((s) => { const c = cableEstimate(s); lines.push(['', `Câblage ${s.name}`, 'Info', '', '', `${c.powerIn} arrivées 16A / ${c.powerJumpers} power link`, `${c.dataIn} ports / ${c.dataJumpers} cordons data`, ''].map(csvCell).join(';')); });
     saveFileText(`${safeName(p.name)}_materiel.csv`, '﻿' + lines.join('\r\n'), 'csv', 'CSV');
   },
@@ -12698,7 +12748,7 @@ function exportPDF(p, screens) {
   html += `<div class="page">${hdr('Récapitulatif')}<h2>Écrans</h2><table><tr><th>Écran</th><th>Dalle</th><th>Dalles</th><th>L × H × P (m)</th><th>Rayon H</th><th>Angle H</th><th>Surface</th><th>Résolution</th><th>Puissance max</th><th>Lignes élec</th><th>Ports data</th><th>Poids</th></tr>
     ${screens.map((s) => { const g = screenGeometry(s); const ce = cableEstimate(s); return `<tr><td><b>${esc(s.name)}</b></td><td>${esc((getProduct(s.productId) || {}).name || '')}</td><td>${s.cols}×${s.rows} = ${g.panels}</td><td>${fmt(g.width / 1000, 2)} × ${fmt(g.height / 1000, 2)} × ${fmt(g.depth / 1000, 2)}</td><td>${isFinite(g.H.R) ? fmt(g.H.R / 1000, 2) + ' m' : 'plat'}</td><td>${fmt(g.H.total)}°</td><td><b>${fmt(g.surface, 2)} m²</b></td><td>${g.resW}×${g.resH}</td><td>${fmt(g.pMax / 1000, 2)} kW</td><td>${ce.powerIn}</td><td>${ce.dataIn}</td><td>${fmt(g.weight)} kg</td></tr>`; }).join('')}</table>
     <h2 style="margin-top:16px">Liste de matériel</h2><table><tr><th>Référence</th><th>Désignation</th><th>Catégorie</th><th class="n">Quantité</th><th class="n">Surface</th><th>Préparé ✓</th></tr>
-    ${[...usage.entries()].map(([pid, u]) => { const x = getProduct(pid); return x ? `<tr><td>${esc(x.ref)}</td><td>${esc(x.name)}</td><td>${CATEGORIES[x.category]}</td><td class="n"><b>${u.qty}</b></td><td class="n">${m2txt(x, u.qty)}</td><td></td></tr>` : ''; }).join('')}</table></div>`;
+    ${gearSorted(usage).map(([pid, u]) => { const x = getProduct(pid); return x ? `<tr><td>${esc(x.ref)}</td><td>${esc(x.name)}</td><td>${CATEGORIES[x.category]}</td><td class="n"><b>${u.qty}</b></td><td class="n">${m2txt(x, u.qty)}</td><td></td></tr>` : ''; }).join('')}</table></div>`;
   html += scenePdfPage(p, hdr);
   html += crewPdfPage(p, hdr);
   screens.forEach((s) => {
