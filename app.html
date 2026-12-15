@@ -564,7 +564,7 @@ window.addEventListener('load', () => {
    CORE — données, sauvegarde, migrations, utilitaires
    ===================================================================== */
 const SCHEMA_VERSION = 3;
-const APP_VERSION = '4.30.0';
+const APP_VERSION = '4.31.0';
 const IS_DESKTOP = !!(window.desktop && window.desktop.isDesktop);
 const NATIVE_FILES = IS_DESKTOP && typeof window.desktop.saveFile === 'function';
 /* Version téléphone / navigateur (app.html hébergée sur GitHub) : données dans IndexedDB, synchronisées par le partage */
@@ -11490,22 +11490,31 @@ const scanState = { stream: null, raf: 0, last: '', lastAt: 0, detector: null, l
 function scanProjects() { const a = addDays(todayISO(), -21), b = addDays(todayISO(), 21); return Store.db.projects.filter((p) => p.status !== 'annule' && !p.sale && p.start && (p.end || p.start) >= a && p.start <= b).sort((x, y) => (x.start || '').localeCompare(y.start || '')); }
 function scanChecklist(p, mode) {
   if (!p) return '';
+  ui.prepP = p.id; ui.prepSide = mode; const L = prepLines(p); const pr = prepOf(p); const side = pr[mode];
+  const head = `<div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">${prepTag(p, mode)}<span class="tiny muted">${mode === 'out' ? '📤 ' + prepDT(prepDep(p)) : '📥 ' + prepDT(prepRet(p))}</span><div class="row" style="gap:6px"><button class="sm" data-act="prepOpen" data-id="${p.id}">☑ Checklist</button><button class="sm" data-act="prepPdf" data-id="${p.id}">🖨</button>${side.ok ? `<button class="sm" data-act="prepUnok" data-v="${mode}">↩ Rouvrir</button>` : `<button class="sm primary" data-act="prepOk" data-v="${mode}">✔ Valider</button>`}</div></div>`;
   if (mode === 'in') {
     const out = units().filter((u) => u.projectId === p.id && u.status === 'sorti'); const back = units().filter((u) => (u.history || []).some((h) => h.ev === 'in' && h.projectId === p.id) && u.projectId !== p.id);
-    return `<h3>📥 Retour — ${out.length} unité(s) encore dehors</h3>${out.length ? `<div class="sc-list">${out.map((u) => { const pr = getProduct(u.productId) || {}; return `<div class="sc-it"><span class="tag bad">à rentrer</span> <b style="font-family:monospace">${esc(u.code)}</b> ${esc(pr.ref || '')} · ${num(u.qty, 1)} pc</div>`; }).join('')}</div>` : '<div class="alert ok">✔ Tout le matériel étiqueté est rentré.</div>'}<div class="tiny muted" style="margin-top:6px">${back.length} unité(s) déjà rentrée(s).</div>`;
+    const man = L.filter((l) => l.backNeed > 0 && l.scanOut < l.backNeed);
+    const tot = L.reduce((a, l) => a + l.backNeed, 0), got = L.reduce((a, l) => a + l.back, 0);
+    return `${head}<h3>📥 Retour — ${got}/${tot} pièce(s) revenue(s)</h3><div class="bar" style="margin-bottom:8px"><i style="width:${tot ? got / tot * 100 : 0}%"></i></div>
+      ${out.length ? `<div class="small" style="margin:6px 0"><b>${out.length} unité(s) étiquetée(s) encore dehors</b></div><div class="sc-list">${out.map((u) => { const x = getProduct(u.productId) || {}; return `<div class="sc-it"><span class="tag bad">à rentrer</span> <b style="font-family:monospace">${esc(u.code)}</b> ${isBox(u) ? '📦 ' + esc(boxName(u)) : esc(x.ref || '')} · ${num(u.qty, 1)} pc</div>`; }).join('')}</div>` : '<div class="alert ok">✔ Tout le matériel étiqueté est rentré.</div>'}
+      ${man.length ? `<div class="small" style="margin:10px 0 6px"><b>Non scanné au départ : cochez ce qui revient</b></div><div class="sc-list">${man.map((l) => { const full = l.back >= l.backNeed; return `<div class="sc-it ${full ? 'ok' : ''}"><input type="checkbox" data-prepck="${l.pid}" ${full ? 'checked' : ''}> <b>${esc(l.x.ref)}</b> ${esc(l.x.name)} <span class="small">${l.back} / ${l.backNeed}</span></div>`; }).join('')}</div>` : ''}
+      <div class="tiny muted" style="margin-top:6px">${back.length} unité(s) étiquetée(s) déjà rentrée(s).</div>`;
   }
-  const need = projectUsage(p); let rows = ''; let ok = 0, tot = 0;
-  need.forEach((n, pid) => { const pr = getProduct(pid); if (!pr) return; const tracked = unitsOf(pid).length; const outQ = units().filter((u) => u.productId === pid && u.projectId === p.id && u.status === 'sorti').reduce((a, u) => a + num(u.qty, 1), 0); const sub = subQty(p, pid);
-    const done = tracked ? outQ + sub >= n.qty : !!(ui.scanManual || {})[p.id + pid]; tot++; if (done) ok++;
-    rows += `<div class="sc-it ${done ? 'ok' : ''}">${tracked ? `<b>${done ? '✔' : '○'}</b>` : `<input type="checkbox" data-scanman="${pid}" ${done ? 'checked' : ''}>`} <b>${esc(pr.ref)}</b> ${esc(pr.name)} <span class="small">${tracked ? `${outQ}${sub ? ' + ' + sub + ' sous-loué' : ''} / ${n.qty}` : `${n.qty} à prendre (non étiqueté : cochez)`}</span>${tracked && !done ? ` <span class="tag bad">manque ${n.qty - outQ - sub}</span>` : ''}</div>`; });
+  let rows = ''; let ok = 0; let last = '';
+  L.forEach((l) => { const done = l.out >= l.need; if (done) ok++;
+    if (l.x.category !== last) { rows += `<div class="tiny muted" style="margin:8px 0 2px;font-weight:700">${CAT_IC[l.x.category] || '📦'} ${esc(CATEGORIES[l.x.category] || 'Autre')}</div>`; last = l.x.category; }
+    rows += `<div class="sc-it ${done ? 'ok' : ''}">${l.tracked ? `<b>${done ? '✔' : '○'}</b>` : `<input type="checkbox" data-prepck="${l.pid}" ${done ? 'checked' : ''}>`} <b>${esc(l.x.ref)}</b> ${esc(l.x.name)} <span class="small">${l.out} / ${l.need}${l.sub ? ` (dont ${l.sub} sous-loué)` : ''}${l.mOut ? ` (dont ${l.mOut} coché)` : ''}</span>${l.tracked && !done ? ` <span class="tag bad">manque ${l.need - l.out}</span>` : ''}</div>`; });
   const bxs = units().filter((u) => isBox(u) && u.projectId === p.id && u.status === 'sorti');
   if (bxs.length) rows += `<div class="sc-it ok" style="flex-wrap:wrap"><b>📦</b> ${bxs.length} flight(s) à contenu libre : ${bxs.map((u) => `<a data-act="unOpen" data-id="${u.id}" style="cursor:pointer">${esc(boxName(u))}</a> <span class="tiny muted">(${(u.content || []).length})</span>`).join(' · ')}</div>`;
-  return `<h3>📤 Chargement — ${ok}/${tot} référence(s) complète(s)</h3><div class="bar" style="margin-bottom:8px"><i style="width:${tot ? ok / tot * 100 : 0}%"></i></div><div class="sc-list">${rows || '<div class="small muted">Aucun matériel sur ce projet.</div>'}</div>`;
+  const tot = L.length;
+  return `${head}<h3>📤 Chargement — ${ok}/${tot} référence(s) complète(s)</h3><div class="bar" style="margin-bottom:8px"><i style="width:${tot ? ok / tot * 100 : 0}%"></i></div><div class="sc-list">${rows || '<div class="small muted">Aucun matériel sur ce projet.</div>'}</div>`;
 }
 function vScan() {
   jsqrReady();
   const P = scanProjects(); if (!ui.scanP || !getProject(ui.scanP)) ui.scanP = (P.find((p) => p.start >= todayISO()) || P[0] || {}).id || ''; const p = getProject(ui.scanP); const mode = ui.scanMode || 'out';
   return `<div class="page-head"><div><h1>📷 Scan du matériel</h1><div class="sub">Caméra du téléphone ou du PC, ou douchette USB (tapez/scannez le code puis Entrée)</div></div><button data-nav-go="units">🏷 Matériel suivi</button></div>
+  ${prepOverviewHTML()}
   <div class="row" style="margin-bottom:12px"><select data-scanp style="min-width:280px">${P.map((x) => `<option value="${x.id}" ${x.id === ui.scanP ? 'selected' : ''}>${esc(x.name)} — ${fmtDate(x.start)}</option>`).join('')}${P.length ? '' : '<option value="">Aucun projet proche</option>'}</select>
     <div class="seg">${[['out', '📤 Sortie'], ['in', '📥 Retour'], ['panne', '⚠ Panne'], ['info', '🔎 Infos / contenu']].map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" data-act="scanMode" data-v="${k}">${l}</button>`).join('')}</div></div>
   <div class="grid g2"><div class="card"><div class="scan-cam"><video id="scanVid" playsinline muted></video><div class="scan-frame"></div>${scanState.stream ? '' : '<button class="primary scan-start" data-act="scanStart">📷 Activer la caméra</button>'}</div>
@@ -11613,7 +11622,6 @@ function materielChange(t) {
   if (d.unsel) { const s = new Set(ui.unSel || []); t.checked ? s.add(d.unsel) : s.delete(d.unsel); ui.unSel = [...s]; keepY4(); return true; }
   if (d.unf) { const u = units().find((x) => x.id === ui.unitId); if (u) { u[d.unf] = d.unf === 'qty' ? Math.max(1, num(t.value, 1)) : t.value.trim(); Store.save(); } return true; }
   if (d.scanp !== undefined) { ui.scanP = t.value; const live = !!scanState.stream; render(); if (live) { const v = document.getElementById('scanVid'); v.srcObject = scanState.stream; v.play().catch(() => {}); } return true; }
-  if (d.scanman) { ui.scanManual = ui.scanManual || {}; ui.scanManual[ui.scanP + d.scanman] = t.checked; keepScan(); return true; }
   if (d.sub) { const p = curProject(); const s = (p.sublets || []).find((x) => x.id === d.sub); if (s) { s[d.k] = ['qty', 'cost'].includes(d.k) ? num(t.value) : t.value; Store.save(); keepY4(); } return true; }
   return false;
 }
@@ -11784,6 +11792,119 @@ function tasksChange(t) {
   return false;
 }
 document.addEventListener('keydown', (e) => { if (e.target && e.target.id === 'tkText' && e.key === 'Enter') { e.preventDefault(); taskActions.taskAdd(); } });
+
+;
+/* js/prep.js */
+/* =====================================================================
+   FEUILLES DE PRÉPA (v4.31) — départ et retour entrepôt
+   p.prep = { dep: 'AAAA-MM-JJTHH:MM', ret: '…', out: { m: {pid: qté cochée à la main}, ok, okAt, okBy, at }, in: { … }, note }
+   Quantité préparée = étiquettes scannées en sortie pour ce projet + sous-location + coché à la main.
+   Statut : À faire → En cours → Terminée (automatique quand tout est coché, ou « Valider » à la main).
+   ===================================================================== */
+const PREP_ST = { todo: { l: 'À faire', c: '#8ba2ae', ic: '○' }, doing: { l: 'En cours', c: '#ff9f1c', ic: '◐' }, done: { l: 'Terminée', c: '#3ccf8e', ic: '●' } };
+function prepOf(p) { p.prep = p.prep || {}; ['out', 'in'].forEach((k) => { p.prep[k] = p.prep[k] || {}; p.prep[k].m = p.prep[k].m || {}; }); return p.prep; }
+const prepDep = (p) => (p.prep && p.prep.dep) || (p.start ? p.start + 'T08:00' : '');
+const prepRet = (p) => (p.prep && p.prep.ret) || (p.end || p.start ? addDays(p.end || p.start, 1) + 'T10:00' : '');
+const prepDT = (s) => { if (!s) return '—'; const [d, t] = s.split('T'); return fmtDate(d) + (t ? ' à ' + t.replace(':', 'h') : ''); };
+/* lignes : ce qu'il faut, ce qui est préparé (départ), ce qui est revenu (retour) */
+function prepLines(p) {
+  const pr = prepOf(p); const need = projectUsage(p); const L = [];
+  gearSorted(need).forEach(([pid, n]) => {
+    const x = getProduct(pid); if (!x) return; const tracked = unitsOf(pid).length;
+    const wentOut = units().filter((u) => u.productId === pid && (u.history || []).some((h) => h.ev === 'out' && h.projectId === p.id));
+    const scanOut = wentOut.reduce((a, u) => a + num(u.qty, 1), 0);
+    const stillOut = wentOut.filter((u) => u.status === 'sorti' && u.projectId === p.id).reduce((a, u) => a + num(u.qty, 1), 0);
+    const sub = subQty(p, pid); const mOut = num(pr.out.m[pid], 0); const mIn = num(pr.in.m[pid], 0);
+    const out = Math.min(n.qty, scanOut + sub + mOut); const backNeed = Math.max(0, scanOut + mOut); // le sous-loué repart chez le loueur
+    const back = Math.min(backNeed, (scanOut - stillOut) + mIn);
+    L.push({ pid, x, need: n.qty, tracked, scanOut, sub, mOut, out, backNeed, back, mIn, stillOut });
+  });
+  return L;
+}
+function prepStatus(p, side) {
+  const pr = prepOf(p); const s = pr[side]; if (s.ok) return 'done'; const L = prepLines(p);
+  if (side === 'out') { if (!L.length) return 'todo'; const got = L.reduce((a, l) => a + l.out, 0); const tot = L.reduce((a, l) => a + l.need, 0); return got <= 0 ? 'todo' : got >= tot ? 'done' : 'doing'; }
+  const tot = L.reduce((a, l) => a + l.backNeed, 0); const got = L.reduce((a, l) => a + l.back, 0); if (!tot) return prepStatus(p, 'out') === 'done' ? 'todo' : 'todo'; return got <= 0 ? 'todo' : got >= tot ? 'done' : 'doing';
+}
+const prepTag = (p, side) => { const s = PREP_ST[prepStatus(p, side)]; return `<span class="tag" style="background:${s.c}22;color:${s.c};border-color:${s.c}66">${side === 'out' ? '📤 Départ' : '📥 Retour'} : ${s.l}</span>`; };
+const prepProjects = () => { const a = addDays(todayISO(), -10), b = addDays(todayISO(), 30); return Store.db.projects.filter((p) => p.status !== 'annule' && !p.sale && p.start && projectUsage(p).size && ((prepDep(p).slice(0, 10) >= a && prepDep(p).slice(0, 10) <= b) || (prepRet(p).slice(0, 10) >= a && prepRet(p).slice(0, 10) <= b))); };
+
+/* ---------- Carte dans le projet ---------- */
+function prepCardHTML(p) {
+  if (p.sale) return ''; const pr = prepOf(p); const L = prepLines(p); if (!L.length) return '';
+  const tot = L.reduce((a, l) => a + l.need, 0), got = L.reduce((a, l) => a + l.out, 0), bt = L.reduce((a, l) => a + l.backNeed, 0), bg = L.reduce((a, l) => a + l.back, 0);
+  return `<div class="card" style="margin-top:16px"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h3 style="margin:0">📋 Prépa entrepôt</h3>
+      <div class="row" style="gap:6px"><button class="sm" data-act="prepOpen" data-id="${p.id}">☑ Checklist</button><button class="sm" data-act="prepScan" data-id="${p.id}" data-v="out">📷 Scan départ</button><button class="sm" data-act="prepScan" data-id="${p.id}" data-v="in">📷 Scan retour</button><button class="sm primary" data-act="prepPdf" data-id="${p.id}">🖨 Feuille de prépa</button></div></div>
+    <div class="grid g2" style="margin-top:12px;gap:14px">
+      <div><div class="row" style="gap:8px;align-items:center"><b>📤 Départ</b>${prepTag(p, 'out')}</div><label class="f" style="margin-top:6px">Date et heure de départ<input type="datetime-local" data-prep="dep" value="${esc(prepDep(p))}"></label>
+        <div class="bar" style="margin-top:8px"><i style="width:${tot ? got / tot * 100 : 0}%"></i></div><div class="tiny muted" style="margin-top:3px">${got} / ${tot} pièce(s) préparée(s)${pr.out.ok ? ` · validée${pr.out.okBy ? ' par ' + esc(pr.out.okBy) : ''}` : ''}</div></div>
+      <div><div class="row" style="gap:8px;align-items:center"><b>📥 Retour</b>${prepTag(p, 'in')}</div><label class="f" style="margin-top:6px">Date et heure de retour<input type="datetime-local" data-prep="ret" value="${esc(prepRet(p))}"></label>
+        <div class="bar" style="margin-top:8px"><i style="width:${bt ? bg / bt * 100 : 0}%"></i></div><div class="tiny muted" style="margin-top:3px">${bt ? `${bg} / ${bt} pièce(s) revenue(s)` : 'rien n\'est encore parti'}${pr.in.ok ? ` · validé${pr.in.okBy ? ' par ' + esc(pr.in.okBy) : ''}` : ''}</div></div></div></div>`;
+}
+/* ---------- Checklist (modal, PC ou téléphone) ---------- */
+function prepModalHTML(p) {
+  const side = ui.prepSide || 'out'; const L = prepLines(p); const pr = prepOf(p); let last = '';
+  const rows = L.map((l) => {
+    const head = l.x.category !== last ? `<tr><td colspan="4" style="font-weight:700;padding-top:10px">${CAT_IC[l.x.category] || '📦'} ${esc(CATEGORIES[l.x.category] || 'Autre')}</td></tr>` : ''; last = l.x.category;
+    const need = side === 'out' ? l.need : l.backNeed; const have = side === 'out' ? l.out : l.back; const m = side === 'out' ? l.mOut : l.mIn; const auto = side === 'out' ? l.scanOut + l.sub : l.scanOut - l.stillOut; const full = need > 0 && have >= need;
+    return `${head}<tr style="${full ? 'opacity:.6' : ''}"><td><input type="checkbox" data-prepck="${l.pid}" ${full ? 'checked' : ''} ${need ? '' : 'disabled'} style="width:20px;height:20px"></td><td><b>${esc(l.x.ref)}</b> ${esc(l.x.name)}<div class="tiny muted">${auto ? `📷 ${side === 'out' ? l.scanOut + ' scanné(s)' : auto + ' scanné(s) au retour'}${side === 'out' && l.sub ? ` · ${l.sub} sous-loué(s)` : ''}` : l.tracked ? 'étiqueté : scannez ou cochez' : 'non étiqueté : cochez'}</div></td>
+      <td class="num" style="white-space:nowrap"><button class="sm ghost" data-act="prepStep" data-id="${l.pid}" data-v="-1">−</button> <b style="font-size:16px;color:${full ? 'var(--ok)' : have ? 'var(--warn)' : 'inherit'}">${have}</b> / ${need} <button class="sm ghost" data-act="prepStep" data-id="${l.pid}" data-v="1">＋</button></td><td class="tiny muted">${m ? `dont ${m} à la main` : ''}</td></tr>`;
+  }).join('');
+  const st = prepStatus(p, side); const s = pr[side];
+  return `<h2>📋 Prépa — ${esc(p.name)}</h2><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div class="seg"><button class="${side === 'out' ? 'on' : ''}" data-act="prepSide" data-v="out">📤 Départ · ${prepDT(prepDep(p))}</button><button class="${side === 'in' ? 'on' : ''}" data-act="prepSide" data-v="in">📥 Retour · ${prepDT(prepRet(p))}</button></div>${prepTag(p, side)}</div>
+    <div style="max-height:58vh;overflow:auto;margin-top:10px"><table>${rows || '<tr><td class="muted">Aucun matériel</td></tr>'}</table></div>
+    ${side === 'in' && !L.some((l) => l.backNeed) ? '<div class="small muted" style="margin-top:8px">Rien n\'est encore noté parti : préparez d\'abord le départ.</div>' : ''}
+    <label class="f" style="margin-top:10px">Note de prépa<input data-prep="note" value="${esc(pr.note || '')}" placeholder="ex. prévoir 2 flights de câbles en plus, palette à filmer…"></label>
+    <div class="modal-actions"><button data-act="prepAll" data-v="${side}">☑ Tout cocher</button>${s.ok ? `<button data-act="prepUnok" data-v="${side}">↩ Rouvrir</button>` : `<button class="primary" data-act="prepOk" data-v="${side}" title="Marquer ${side === 'out' ? 'la prépa' : 'le retour'} comme terminé(e), même s'il manque des lignes">✔ Valider ${side === 'out' ? 'le départ' : 'le retour'}</button>`}<button data-act="prepPdf" data-id="${p.id}">🖨 Feuille</button><button data-act="closeModal">Fermer</button></div>`;
+}
+/* ---------- Feuille de prépa PDF ---------- */
+function prepSheetHTML(p) {
+  const L = prepLines(p); const co = (typeof legal === 'function' && legal().name) || Store.db.settings.company || 'Impulsion'; let last = ''; const pr = prepOf(p);
+  const bxs = units().filter((u) => isBox(u) && (u.history || []).some((h) => h.ev === 'out' && h.projectId === p.id));
+  const so = PREP_ST[prepStatus(p, 'out')], si = PREP_ST[prepStatus(p, 'in')];
+  const rows = L.map((l) => { const head = l.x.category !== last ? `<tr class="cat"><td colspan="6">${esc(CATEGORIES[l.x.category] || 'Autre')}</td></tr>` : ''; last = l.x.category;
+    return `${head}<tr><td class="ref">${esc(l.x.ref)}</td><td>${esc(l.x.name)}${l.sub ? ` <i>(dont ${l.sub} sous-loué)</i>` : ''}</td><td class="q">${l.need}</td><td class="ck">${l.out ? `<b>${l.out}</b>` : ''}</td><td class="ck">${l.back ? `<b>${l.back}</b>` : ''}</td><td class="ob"></td></tr>`; }).join('');
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Feuille de prépa — ${esc(p.name)}</title><style>@page{size:A4;margin:11mm}body{font-family:Arial,sans-serif;color:#111;font-size:10pt;margin:0}h1{font-size:17pt;margin:0}.hd{display:flex;justify-content:space-between;border-bottom:.7mm solid #111;padding-bottom:3mm;margin-bottom:4mm}.box{display:grid;grid-template-columns:1fr 1fr;gap:4mm;margin-bottom:4mm}.bx{border:.3mm solid #999;border-radius:2mm;padding:3mm}.bx b{font-size:12pt}.st{display:inline-block;padding:.5mm 2.5mm;border-radius:2mm;border:.3mm solid #999;font-size:9pt}table{width:100%;border-collapse:collapse}th{background:#eee;text-align:left;padding:1.8mm;font-size:9pt}td{border-bottom:.2mm solid #bbb;padding:1.8mm;vertical-align:top}tr.cat td{background:#f4f4f4;font-weight:700;padding-top:3mm}.ref{font-weight:700;white-space:nowrap}.q{text-align:right;font-weight:700;width:12mm}.ck{width:18mm;text-align:center;border-left:.2mm solid #bbb}.ck:empty:before{content:'';display:inline-block;width:4mm;height:4mm;border:.3mm solid #333}.ob{width:30mm;border-left:.2mm solid #bbb}.sig{display:grid;grid-template-columns:1fr 1fr;gap:6mm;margin-top:7mm}.sig div{border-top:.3mm solid #333;padding-top:1.5mm;font-size:9pt;height:16mm}.ft{margin-top:3mm;font-size:8pt;color:#666}</style></head><body>
+    <div class="hd"><div><h1>📋 Feuille de prépa — ${esc(p.name)}</h1><div>${esc(p.client || '')}${p.venue || p.location ? ' · ' + esc(p.venue || p.location) : ''}</div></div><div style="text-align:right">${esc(co)}<br>Projet du ${fmtDate(p.start)}${p.end && p.end !== p.start ? ' au ' + fmtDate(p.end) : ''}</div></div>
+    <div class="box"><div class="bx">📤 <b>Départ entrepôt</b><br>${prepDT(prepDep(p))}<br><span class="st">${so.ic} ${so.l}</span></div><div class="bx">📥 <b>Retour entrepôt</b><br>${prepDT(prepRet(p))}<br><span class="st">${si.ic} ${si.l}</span></div></div>
+    ${pr.note ? `<div class="bx" style="margin-bottom:4mm">📝 ${esc(pr.note)}</div>` : ''}
+    <table><tr><th>Réf.</th><th>Désignation</th><th style="text-align:right">Qté</th><th style="text-align:center">Départ ✓</th><th style="text-align:center">Retour ✓</th><th>Observations</th></tr>${rows}</table>
+    ${bxs.length ? `<h3 style="margin:5mm 0 2mm">📦 Flights à contenu</h3>${bxs.map((u) => `<div style="margin-bottom:2mm"><b>${esc(boxName(u))}</b> (${esc(u.code)}) : ${(u.content || []).map((x) => `${num(x.q, 1)}× ${esc(x.t)}`).join(' · ') || '<i>vide</i>'}</div>`).join('')}` : ''}
+    <div class="sig"><div>Départ — préparé par / le :</div><div>Départ — vérifié par / le :</div><div>Retour — rangé par / le :</div><div>Retour — vérifié par / le :</div></div>
+    <div class="ft">Feuille éditée le ${new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} — les quantités en gras sont déjà notées dans l'application (scan ou coche).</div></body></html>`;
+}
+/* ---------- Vue d'ensemble (page Scan) ---------- */
+function prepOverviewHTML() {
+  const P = prepProjects(); if (!P.length) return '';
+  const ev = []; P.forEach((p) => { ev.push({ p, side: 'out', at: prepDep(p) }); ev.push({ p, side: 'in', at: prepRet(p) }); });
+  const a = addDays(todayISO(), -10); const L = ev.filter((e) => e.at.slice(0, 10) >= a && !(prepStatus(e.p, e.side) === 'done' && e.at.slice(0, 10) < todayISO())).sort((x, y) => x.at.localeCompare(y.at)).slice(0, 12);
+  if (!L.length) return '';
+  return `<div class="card" style="margin-bottom:12px"><h3 style="margin:0 0 8px">📋 Prépas à venir</h3><div style="display:grid;gap:6px">${L.map((e) => { const s = PREP_ST[prepStatus(e.p, e.side)]; const late = s !== PREP_ST.done && e.at && e.at < new Date().toISOString().slice(0, 16);
+    return `<div class="row click" data-act="prepGo" data-id="${e.p.id}" data-v="${e.side}" style="gap:10px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.03);cursor:pointer"><b style="min-width:230px;color:${late ? 'var(--bad)' : 'inherit'}">${e.side === 'out' ? '📤 Départ' : '📥 Retour'} · ${prepDT(e.at)}</b><span style="flex:1">${esc(e.p.name)}</span><span class="tag" style="background:${s.c}22;color:${s.c};border-color:${s.c}66">${s.l}</span></div>`; }).join('')}</div></div>`;
+}
+const prepRedraw = (p) => { const md = document.getElementById('modal'); if (ui.prepOpen && md && !md.classList.contains('hidden')) { openModal(prepModalHTML(p)); const c = document.querySelector('#modal [style*="max-height:58vh"]'); if (c && ui.prepScroll) c.scrollTop = ui.prepScroll; } if (ui.view === 'scan' && typeof keepScan === 'function') return keepScan(); const y = $main().scrollTop; render(); $main().scrollTop = y; };
+const prepWho = () => (curUser() || {}).name || '';
+const prepActions = {
+  prepOpen(el) { const p = getProject(el.dataset.id); if (!p) return; ui.prepP = p.id; ui.prepOpen = true; ui.prepSide = ui.prepSide || (prepStatus(p, 'out') === 'done' ? 'in' : 'out'); openModal(prepModalHTML(p)); },
+  prepSide(el) { const p = getProject(ui.prepP); ui.prepSide = el.dataset.v; if (p) openModal(prepModalHTML(p)); },
+  prepStep(el) { const p = getProject(ui.prepP); if (!p) return; const pr = prepOf(p); const side = ui.prepSide || 'out'; const l = prepLines(p).find((x) => x.pid === el.dataset.id); if (!l) return; const d = num(el.dataset.v);
+    const need = side === 'out' ? l.need : l.backNeed; const have = side === 'out' ? l.out : l.back; if (d > 0 && have >= need) return; const m = pr[side].m; m[l.pid] = Math.max(0, num(m[l.pid], 0) + d); if (!m[l.pid]) delete m[l.pid];
+    if (!pr[side].at) pr[side].at = new Date().toISOString(); const c = document.querySelector('#modal [style*="max-height:58vh"]'); ui.prepScroll = c ? c.scrollTop : 0; Store.save(); prepRedraw(p); },
+  prepAll(el) { const p = getProject(ui.prepP); if (!p) return; const side = el.dataset.v; const pr = prepOf(p); prepLines(p).forEach((l) => { const need = side === 'out' ? l.need : l.backNeed; const have = side === 'out' ? l.out : l.back; if (have < need) pr[side].m[l.pid] = num(pr[side].m[l.pid], 0) + (need - have); }); if (!pr[side].at) pr[side].at = new Date().toISOString(); Store.save(); prepRedraw(p); },
+  prepOk(el) { const p = getProject(ui.prepP); if (!p) return; const s = prepOf(p)[el.dataset.v]; s.ok = true; s.okAt = new Date().toISOString(); s.okBy = prepWho(); Store.save(); toast(el.dataset.v === 'out' ? '📤 Prépa départ terminée ✔' : '📥 Retour terminé ✔'); prepRedraw(p); },
+  prepUnok(el) { const p = getProject(ui.prepP); if (!p) return; const s = prepOf(p)[el.dataset.v]; s.ok = false; s.okAt = ''; s.okBy = ''; Store.save(); prepRedraw(p); },
+  prepPdf(el) { const p = getProject(el.dataset.id || ui.prepP); if (p) pdfOut(prepSheetHTML(p), `prepa_${(p.name || 'projet').replace(/[^\wÀ-ÿ-]+/g, '_')}.pdf`); },
+  prepScan(el) { ui.scanP = el.dataset.id; ui.scanMode = el.dataset.v; go('scan'); },
+  prepGo(el) { ui.scanP = el.dataset.id; ui.scanMode = el.dataset.v; const y = $main().scrollTop; render(); $main().scrollTop = y; }
+};
+function prepChange(t) {
+  const k = t.dataset.prep; if (k) { const p = k === 'note' ? getProject(ui.prepP) : (ui.view === 'project' ? curProject() : getProject(ui.prepP)); if (!p) return true; prepOf(p)[k] = t.value.trim(); Store.save(); if (k !== 'note') { const y = $main().scrollTop; render(); $main().scrollTop = y; } return true; }
+  if (t.dataset.prepck) { const p = getProject(ui.prepP); if (!p) return true; const pr = prepOf(p); const side = ui.prepSide || 'out'; const l = prepLines(p).find((x) => x.pid === t.dataset.prepck); if (!l) return true;
+    const need = side === 'out' ? l.need : l.backNeed; const auto = side === 'out' ? l.scanOut + l.sub : l.scanOut - l.stillOut;
+    if (t.checked) pr[side].m[l.pid] = Math.max(0, need - auto); else delete pr[side].m[l.pid];
+    if (!pr[side].at) pr[side].at = new Date().toISOString(); const c = document.querySelector('#modal [style*="max-height:58vh"]'); ui.prepScroll = c ? c.scrollTop : 0; Store.save(); prepRedraw(p); return true; }
+  return false;
+}
 
 ;
 /* js/dash.js */
@@ -12203,7 +12324,7 @@ function m2Info(p) {
   return a ? `🟦 Surface : <b>${fmt(a, 3)} m²</b> par dalle · stock <b>${fmt(a * num(p.stock), 2)} m²</b> · ${fmt(1 / a, 2)} dalles au m²` : '';
 }
 function openModal(html) { document.getElementById('modalBody').innerHTML = html; document.getElementById('modal').classList.remove('hidden'); }
-function closeModal() { const m = document.getElementById('modal'); m.classList.add('hidden'); m.classList.remove('wide'); ui.edit = null; }
+function closeModal() { const m = document.getElementById('modal'); m.classList.add('hidden'); m.classList.remove('wide'); ui.edit = null; ui.prepOpen = false; }
 
 /* ---------------- STOCK ---------------- */
 function vStock() {
@@ -12340,6 +12461,7 @@ function vProject() {
      <div class="row" style="margin-top:10px"><button class="sm ghost" data-act="dupScreen" data-id="${s.id}">⧉ Dupliquer</button><button class="sm ghost danger" data-act="delScreen" data-id="${s.id}">✕</button></div></div>`; }).join('')}</div>`
     : `<div class="card empty"><div class="e">🖥️</div>Pas encore d'écran. Ajoutez-en un pour générer les plans.</div>`}
   ${gearListHTML(p, usage)}
+  ${prepCardHTML(p)}
   ${p.screens.length ? `<div class="card" style="margin-top:16px"><h3>Estimation câblage (tous écrans)</h3><div class="grid g4">${(() => { const t = p.screens.map(cableEstimate).reduce((a, c) => ({ powerIn: a.powerIn + c.powerIn, powerJumpers: a.powerJumpers + c.powerJumpers, dataIn: a.dataIn + c.dataIn, dataJumpers: a.dataJumpers + c.dataJumpers }), { powerIn: 0, powerJumpers: 0, dataIn: 0, dataJumpers: 0 });
       return `<div><span class="muted small">Arrivées 16A</span><h2>${t.powerIn}</h2></div><div><span class="muted small">Cordons power link</span><h2>${t.powerJumpers}</h2></div><div><span class="muted small">Départs data (ports)</span><h2>${t.dataIn}</h2></div><div><span class="muted small">Cordons data dalle→dalle</span><h2>${t.dataJumpers}</h2></div>`; })()}</div></div>` : ''}
   ${crewSection(p)}${fleetSection(p)}
@@ -12872,7 +12994,7 @@ function exportPDF(p, screens) {
 
 /* =====================================================================
    ÉVÉNEMENTS GLOBAUX
-   ===================================================================== */Object.assign(actions, taskActions, moveActions, flightActions, recuActions, clientActions, devisActions, factureActions, photoActions, spaceActions, materielActions, dashActions, pushActions, { projNewClient() { readProjectModal(); ui.projDraft = ui.edit; clientActions.clientNew({ dataset: { back: 'project' } }); } }, teamActions, replyActions, sceneActions, octoActions, decorActions, powerActions, rentmanActions, boardActions, boardMapActions, visualsActions, decoActions, linkActions, archActions, venueActions, prodFileActions, customActions, espaceActions, journalRecoverActions, updateActions, { async moveDataLocal() { try { const r = await window.desktop.moveData(Store.serialize()); Store.path = r.path; Store.onedrive = false; document.getElementById('dataPath').textContent = r.path; closeModal(); await Store.saveNow(); render(); toast('Données déplacées sur ce PC ✔ ' + r.dir); } catch (e) { toast('Déplacement impossible : ' + e.message, 'bad'); } } }, roadmapActions, calActions, pagesActions, accountActions, syncActions);
+   ===================================================================== */Object.assign(actions, prepActions, taskActions, moveActions, flightActions, recuActions, clientActions, devisActions, factureActions, photoActions, spaceActions, materielActions, dashActions, pushActions, { projNewClient() { readProjectModal(); ui.projDraft = ui.edit; clientActions.clientNew({ dataset: { back: 'project' } }); } }, teamActions, replyActions, sceneActions, octoActions, decorActions, powerActions, rentmanActions, boardActions, boardMapActions, visualsActions, decoActions, linkActions, archActions, venueActions, prodFileActions, customActions, espaceActions, journalRecoverActions, updateActions, { async moveDataLocal() { try { const r = await window.desktop.moveData(Store.serialize()); Store.path = r.path; Store.onedrive = false; document.getElementById('dataPath').textContent = r.path; closeModal(); await Store.saveNow(); render(); toast('Données déplacées sur ce PC ✔ ' + r.dir); } catch (e) { toast('Déplacement impossible : ' + e.message, 'bad'); } } }, roadmapActions, calActions, pagesActions, accountActions, syncActions);
 
 function bindEvents() {
   document.addEventListener('click', (e) => {
@@ -12901,6 +13023,7 @@ function bindEvents() {
     if (recusChange(t)) return;
     if (flightsChange(t)) return;
     if (tasksChange(t)) return;
+    if (prepChange(t)) return;
     if (materielChange(t)) return;
     if (dashChange(t)) return;
     if (teamChange(t)) return;
